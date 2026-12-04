@@ -1,18 +1,31 @@
 # Flash layout and where a light keeps its settings
 
 This is what the 2 MB flash of a BK7231N module with Tuya firmware looks
-like. The addresses were confirmed on lights running 1.5.21.
+like. The addresses were confirmed on lights running 1.5.21. The sizes
+of the settings areas come from the firmware's own list of them, in the
+1.5.40 program at address `0xE2758` and in the routine at `0x43644`.
 
 ## Map
 
 | Area | Start | Size | Contents |
 | --- | --- | --- | --- |
-| Boot loader | `0x000000` | `0x11000` | first-stage loader |
-| Program | `0x011000` | `0x119000` | the application, in a container with a checksum every 32 bytes |
+| Boot loader | `0x000000` | `0x11000` | the first-stage loader; the header of its container is at `0x10F9A` |
+| Program | `0x011000` | `0x119000` | the application, in a container with a checksum every 32 bytes; its stored form runs to about `0x10D000` and its header is at `0x129F0A` |
 | Staging area (download partition) | `0x12A000` | `0xA6000` | an image waiting to be installed; erased on a light that has installed its firmware |
-| Tagged data | `0x1D0000` | `0x1000` | factory data in tag-length-value form |
-| User-file store | `0x1D1000` | `0xA000` | index page at `0x1D2000`, data pages from `0x1D3000` |
-| Key-value store | `0x1EE000` | `0x10000` | key block first, then 4 KiB data blocks |
+| RF data | `0x1D0000` | `0x1000` | factory data in tag-length-value form; the Wi-Fi address of the light is in it, at `0x1D0024` on the second light |
+| User-file store | `0x1D1000` | `0x19000` | one sector, then the file area from `0x1D2000`: index page at `0x1D2000`, data pages from `0x1D3000` |
+| Run-time record | `0x1EB000` | `0x1000` | a short record that the firmware writes, which starts with `0xA5` |
+| Protected records | `0x1ED000` | `0x1000` | the records `gw_bi` and `gw_wsm` again, encrypted with a fixed key |
+| Key-value store | `0x1EE000` | `0x12000` | key block first, then 4 KiB data blocks to the end of the flash |
+
+The record at `0x1EB000` and the protected records were seen in public
+dumps and in the program's code, not read from a light. On two public
+dumps, one of 1.5.21 and one of 1.5.40, the protected records were byte
+for byte the same as those two records in the key-value store.
+
+`dev/build_tuya_image.py` builds a flash image for a light from the
+program of a public dump and the reads of that light's settings. Its
+notes say which parts of the flash it copies.
 
 ## Flash offsets and memory addresses differ
 
@@ -51,7 +64,9 @@ Records seen on lights:
 | `gw_bi`, `gw_ai`, `tuya_seed` and others | the light's device keys and credentials |
 
 The standard extraction in `bk7231tools` reads only the first 32 KiB of
-the store. Read all 64 KiB and stop at the first erased block.
+the store. Read at least 64 KiB and stop at the first erased block. In a
+public dump, the pages of one record were in the last sector of the
+flash.
 
 ### User-file store
 

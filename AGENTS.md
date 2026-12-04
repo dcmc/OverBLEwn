@@ -128,6 +128,7 @@ Edit the script that makes these files, not the files.
 | `docs/firmware-matrix.md` | `python dev/firmware_matrix.py` |
 | `dev/results/census.json` | `python dev/firmware_census.py`, with the dumps in `access/flashdumps/` |
 | `dev/profiles/<version>.json` | `test_resident_stub.py --profile <version> --record dev/profiles/<version>.json --dump <a public dump of that firmware>` |
+| `access/images/` | `python dev/build_tuya_image.py`: a flash image for one light, from a public dump's program and that light's own settings. The images hold the light's keys and Wi-Fi credentials and stay out of Git |
 
 The census also writes the decrypted images to `access/extracted/`.
 No script downloads the dumps; they were placed in `access/flashdumps/`
