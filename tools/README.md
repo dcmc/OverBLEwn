@@ -24,6 +24,9 @@ The light ends every Bluetooth connection about 30 seconds after making
 it. The scripts that run longer open a new connection every 20 seconds and
 repeat the step they were on. Every step is safe to repeat.
 
+Put the light in pairing mode first, so that it blinks slowly. Every run
+of the tools on a light has been made in that state.
+
 ## Order of use
 
 | Script | Purpose |

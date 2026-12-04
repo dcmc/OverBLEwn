@@ -56,6 +56,17 @@ blocks are not side by side: the three writes were accepted and the
 program did not run. Nothing on the light changed in that attempt. After
 one power cycle the program ran.
 
+The light had been flashed with an image from `dev/build_tuya_image.py`,
+which carries the settings read from the second floodlight. Its owner
+then added the light to the Tuya app, found that it behaved normally, and
+put it into pairing mode, as every run of the tools on a light is made
+with the light in pairing mode. The settings read back from the light
+before the kickstart write show what the firmware had done by then. It
+kept the key of the settings store and the binding record, wrote its own
+version record, and, as a Tuya device does when it is reset, removed the
+Wi-Fi record, the timers and the pin record of the settings store. The
+pin record of the file store remained.
+
 ## Phases
 
 ### 0. Baseline and workspace

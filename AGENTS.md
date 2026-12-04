@@ -16,7 +16,8 @@ that runs inside the light. How it works is in
   firmware needs a serial connection to the chip.
 - **Work offline unless the user asks for a live run.** Run a script in
   `tools/` against a light only when the user asks for it, and only
-  against a light they have named.
+  against a light they have named. The owner's rule is that the tools
+  are always used on a light in pairing mode, when it blinks slowly.
 - **Only firmware 1.5.21 has been run on lights.** 1.5.40 is offered as
   a beta, by the owner's decision: it passes the emulator checks and has
   not been run on a light. 1.5.32 and 1.6.0 pass in the emulator only

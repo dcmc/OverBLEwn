@@ -45,9 +45,9 @@ testing the full chain against public firmware images.
 - A Linux computer with Bluetooth and the `clang` assembler, if you want
   to rebuild the payload from source.
 - Python 3 with the packages in `tools/requirements.txt`.
-- The device, powered on and within Bluetooth range. It does not need to be
-  in pairing mode, but both test devices were in that state when the chain
-  was run on them.
+- The device, powered on, within Bluetooth range and in pairing mode (it
+  blinks slowly). Every run of the tools on a device has been made in that
+  state.
 - The kickstart image. Download it from the
   [esphome-kickstart releases](https://github.com/libretiny-eu/esphome-kickstart/releases)
   page. The tools check its SHA-256 and refuse any other file.
