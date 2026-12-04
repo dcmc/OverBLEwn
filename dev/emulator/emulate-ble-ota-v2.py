@@ -143,6 +143,7 @@ class Chain:
         return uc.reg_read(UC_ARM_REG_R0)
 
     def run_decoder(self, state, data, length):
+        """`data` must not be SRC: the buffer is cleared before the copy."""
         self.uc.mem_write(SRC, b"\x00" * 0x100)
         self.uc.mem_write(SRC, bytes(self.uc.mem_read(data, length)))
         return self.run_function(DECODER, state, SRC, length)
