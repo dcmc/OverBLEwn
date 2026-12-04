@@ -35,9 +35,32 @@ whole chain is in [docs/exploit.md](docs/exploit.md).
   v26.10.06).
 - Host: Linux with BlueZ and a Bluetooth adapter.
 
-Every address in the tools belongs to the 1.5.21 firmware image. The same
+Every fixed memory address in the tools belongs to the 1.5.21 firmware image. The same
 bug is present in later builds that were examined, but the tools have not
 been adapted to them.
+
+## Tuya T1 / BK7238 lights
+
+The T1-U-HL module (FCC ID `2ANDL-T1-U-HL`) uses a BK7238. One such light
+reported Tuya firmware `1.0.23` and advertised the `FD50` Bluetooth service.
+It exposed the `FD50` write, notify and read characteristics, rather than
+the `1910` service and `2B11`/`2B10` characteristics used by this installer.
+`scan.py` labels these interfaces so an FD50 light is not mistaken for a
+supported target.
+
+The install chain also relies on BK7231N firmware RAM addresses, its BLE
+packet handler and its flash partition layout. A BK7238 Kickstart image alone
+does not make that chain work on T1. The [T1-U LibreTiny board definition](https://docs.libretiny.eu/boards/t1-u/)
+uses `bk72xx: board: t1-u` for ESPHome and documents a different download
+partition. [ESPHome Kickstart](https://github.com/libretiny-eu/esphome-kickstart/releases)
+publishes a separate BK7238 Tuya image.
+
+For initial wireless installation, [UnTuyaOS3](https://github.com/tuya-cloudcutter/UnTuyaOS3)
+provides a T1-specific Wi-Fi AP workflow. Its [compatibility list](https://github.com/tuya-cloudcutter/UnTuyaOS3/wiki/Device-Compatibility)
+includes `oem_t1_light` firmware `1.0.23` among versions expected to work.
+The version match is a compatibility lead, not a verified install on this
+particular light. Its wiring and ESPHome output pins still need to be
+identified for the final configuration.
 
 ## What you need
 

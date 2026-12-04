@@ -286,16 +286,19 @@ class Session:
         raise InstallFailed("the link could not be kept")
 
 
-async def find_tuya_lights(seconds=10.0):
+async def find_tuya_lights(seconds=10.0, include_services=False):
     """Bluetooth addresses of nearby devices that advertise Tuya's service
-    data (the light advertises as 'TY')."""
+    data (the original light advertises as 'TY')."""
     from bleak import BleakScanner
 
     seen = {}
 
     def found(device, advertisement):
         if advertisement.service_data or device.name == "TY":
-            seen[device.address] = (device.name, advertisement.rssi)
+            result = (device.name, advertisement.rssi)
+            if include_services:
+                result += (tuple(advertisement.service_data),)
+            seen[device.address] = result
 
     async with BleakScanner(found):
         await asyncio.sleep(seconds)
