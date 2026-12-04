@@ -1,0 +1,25 @@
+{
+ "version": "1.6.0",
+ "application_sha256": "a2aa7b9b4c30e6ac90521c8119bc044123d712d35dfa36fb02788bb737684b18",
+ "addresses": {
+  "decoder": "0x000c2348",
+  "state_variable": "0x004041ec",
+  "packet_variable": "0x004041e8",
+  "marker": "0x004041d0",
+  "reply_offset": "0x00000037",
+  "reply_length": "0x00000016",
+  "callback_slot": "0x003f94e4",
+  "gatt_callback": "0x000ce524",
+  "stock_callback": "0x000b7c24",
+  "flash_read": "0x000b6aac",
+  "flash_write": "0x000b6ace",
+  "flash_erase": "0x000b6af0",
+  "reboot": "0x000421d0"
+ },
+ "stub_sha256": {
+  "stage1": "000f276bb4d0582a0f8e73c2021285c79137eee8b78ac6589e0f2f9100bd78ce",
+  "stage2": "280c960f3e31d5b6f9254ffe1bd4064cb8e3e56df83886f02e39a783a54fbc83"
+ },
+ "emulator_checks": "25/25",
+ "evidence": "emulated only: not run on a light. The flash and reboot routines were found by the shape of their code and were not run in the emulator"
+}

@@ -35,6 +35,10 @@ Four things need a light running the firmware:
 A firmware that reaches "chain emulated" is not yet supported for
 installation. It needs one device test first.
 
+The emulator check stops at the entry of the flash routines and of the
+reboot routine and models them. So it shows that the program calls the
+addresses that were found for a firmware; it does not run those routines.
+
 ## Phases
 
 ### 0. Baseline and workspace
@@ -71,7 +75,10 @@ been decoded yet.
 - Replace the hard-coded 1.5.21 addresses with searches that find each
   address in an image.
 
-Status: not started.
+Status: done. `dev/locate.py` finds the thirteen addresses the resident
+program uses. In 1.5.21 they are the addresses known from the lights. The
+program that the tools install has its own check,
+`dev/emulator/test_resident_stub.py`.
 
 ### 3. Test each image in stages
 
@@ -79,7 +86,10 @@ Every unique image is catalogued and given the decoder test. The chain is
 emulated for the light line only: the firmware family
 `oem_bk7231n_light_ty` with firmware key `key8u54q9dtru5jw`.
 
-Status: not started.
+Status: the resident program passes 25 of 25 checks against 1.5.21,
+1.5.32, 1.5.40 and 1.6.0. The addresses and the result of each are in
+`dev/profiles/`. The program has run on lights only for 1.5.21. Versions
+before 1.5.21 are out of scope.
 
 ### 4. The tools identify the light, then use that firmware's procedure
 
@@ -120,3 +130,4 @@ test results. Only hashes, version numbers and addresses leave it.
 | Are emulator-confirmed profiles exposed in the tools | Yes, labelled as such, with the flash comparison enforced |
 | Are the OTA images for 1.5.29 and 1.6.3 decoded | Yes, when the census reaches them. They are in the light line and have no public dump |
 | Where the private material is kept | In `access/` inside this repository, ignored by Git |
+| Firmware versions before 1.5.21 | Out of scope |

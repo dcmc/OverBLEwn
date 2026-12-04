@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "dev" / "results" / "census.json"
+PROFILES = ROOT / "dev" / "profiles"
 MATRIX = ROOT / "docs" / "firmware-matrix.md"
 LIGHT_KEY = "key8u54q9dtru5jw"
 
@@ -32,6 +33,16 @@ def decoder_cell(image):
     if decoder["decoder"]:
         return f"decoder entry found at `{decoder['decoder']}`, no overflow reproduced"
     return "no decoder with the known entry bytes"
+
+
+def chain_cell(version):
+    """The result of the resident-program check, from its record in dev/profiles/."""
+    path = PROFILES / f"{version}.json"
+    if not path.exists():
+        return "not emulated"
+    record = json.loads(path.read_text())
+    return f"{record['emulator_checks']} checks passed; not run on a light" if version != "1.5.21" \
+        else f"{record['emulator_checks']} checks passed; run on two lights"
 
 
 def main():
@@ -77,20 +88,25 @@ def main():
         "that the routine is elsewhere. Those images have not been tested.",
         "",
         "A reproduced overflow is not a reproduced installation. The rest of",
-        "the chain has only been emulated for 1.5.21, and installed on lights",
-        "only for 1.5.21.",
+        "the chain is checked separately: the resident program that the tools",
+        "install is run in an emulator against a firmware image's own code",
+        "(`dev/emulator/test_resident_stub.py`). Its result is in the last",
+        "column of the table below and in `dev/profiles/`. In that check the",
+        "flash routines and the reboot routine are stopped at their entry and",
+        "modelled, not run.",
         "",
         "## The light line",
         "",
         f"Images whose application carries the firmware key `{LIGHT_KEY}`.",
         "",
-        "| Version | Application | Image SHA-256 prefix | Dumps | SDK | Decoder |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "| Version | Application | Image SHA-256 prefix | Dumps | SDK | Decoder | Resident program |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for image in sorted(light, key=version_key):
         lines.append(
             f"| {image['version'] or '-'} | {image['app'] or '-'} | `{image['sha256'][:12]}` | "
-            f"{image['dumps']} | {image['sdk'] or '-'} | {decoder_cell(image)} |")
+            f"{image['dumps']} | {image['sdk'] or '-'} | {decoder_cell(image)} | "
+            f"{chain_cell(image['version'])} |")
     light_overflow = sum(image["decoder"]["overflow"] == [0, 1, 44] for image in light)
     lines += [
         "",
@@ -105,8 +121,13 @@ def main():
         "- The 38 dumps with no application container. One was examined: its",
         "  application partition holds no container header where the others do.",
         "  The reason for the others was not established.",
-        "- Whether any chain step after the decoder works on any version other",
-        "  than 1.5.21.",
+        "- The Tuya firmware versions before 1.5.21. They are out of scope, so",
+        "  their images are catalogued and decoder-tested but nothing more.",
+        "- Whether the resident program works on a light for any version other",
+        "  than 1.5.21. For 1.5.32, 1.5.40 and 1.6.0 it is emulated only.",
+        "- Whether the memory at the callback slot runs code on the chip for",
+        "  1.5.40 and 1.6.0, where the slot is at a different address than in",
+        "  1.5.21.",
         "",
     ]
     MATRIX.write_text("\n".join(lines))

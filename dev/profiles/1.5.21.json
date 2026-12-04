@@ -1,0 +1,25 @@
+{
+ "version": "1.5.21",
+ "application_sha256": "c14523b75c00947811924a3feec57d9f493d6b65862250888e7c1ff657fa26a2",
+ "addresses": {
+  "decoder": "0x000c2568",
+  "state_variable": "0x00405e2c",
+  "packet_variable": "0x00405e28",
+  "marker": "0x00405e10",
+  "reply_offset": "0x00000037",
+  "reply_length": "0x00000016",
+  "callback_slot": "0x003f9284",
+  "gatt_callback": "0x000b7618",
+  "stock_callback": "0x00082ee4",
+  "flash_read": "0x0009bd64",
+  "flash_write": "0x0009bd86",
+  "flash_erase": "0x0009bda8",
+  "reboot": "0x00041e78"
+ },
+ "stub_sha256": {
+  "stage1": "03a04c0eb7c08d6d9ae6b5dcdea3bbb5f357d10fcd440e87c299b02ec360a47a",
+  "stage2": "1b07c45df2c9b419e07eaf418c83539b4fb31171a5ba302ba0d759f5b5b7da6c"
+ },
+ "emulator_checks": "25/25",
+ "evidence": "run on two lights, and emulated"
+}
