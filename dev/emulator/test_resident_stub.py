@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Offline check of the resident program the tools install, against one firmware image.
 
-The program is the one in tools/stub.S. Every write goes through the real
-Bluetooth access callback of the image, with the write value placed where
-the Bluetooth stack puts it. Three things are stopped at their entry and
-modelled instead of being run:
+The program is the one in tools/stub.S, in the images the tools ship for the
+firmware. Every write goes through the real Bluetooth access callback of the
+image, with the write value placed where the Bluetooth stack puts it. Three
+things are stopped at their entry and modelled instead of being run:
 
   - the stock Bluetooth callback, which stands in for the receive path:
     before the program exists, a write is decoded by the image's real
@@ -13,19 +13,43 @@ modelled instead of being run:
   - the reboot routine.
 
 The bytes sent are built by the tools' own functions in tools/bk_ble.py.
+
+Three further things are checked, which running the program cannot show:
+
+  - the firmware keeps the same record after the callback slot as 1.5.21,
+    so the two bytes the program leaves in place there are the right ones;
+  - the flash routines, the reboot routine, the stock callback, the
+    Bluetooth access callback and the decoder are the same code as in
+    1.5.21, where the flash routines and the reboot ran on lights;
+  - the image's own memory allocator places the two receive blocks side by
+    side on a free list that allows it, and the overflow write of the
+    tools then aims the copy address at the callback slot through the
+    image's real decoder.
+
 No light is contacted.
 
   python dev/emulator/test_resident_stub.py <app.bin> --profile 1.5.21
+  python dev/emulator/test_resident_stub.py <app.bin> --profile 1.5.40 \\
+         --record dev/profiles/1.5.40.json --dump <a public flash dump of that firmware>
+
+`--record` writes the firmware's profile for the tools. It needs `--dump`
+for the reference sums of the program area, and `--reference`, the 1.5.21
+application image, for the code comparison, unless 1.5.21 is the firmware
+being tested.
 """
 
 import argparse
 import hashlib
 import importlib.util
 import json
+import re
 import struct
 import sys
 from pathlib import Path
 
+from capstone import CS_ARCH_ARM, CS_MODE_THUMB, Cs
+from capstone.arm import ARM_OP_IMM, ARM_OP_MEM, ARM_OP_REG
+from capstone.arm_const import ARM_REG_PC
 from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE
 from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1,
                                UC_ARM_REG_R2, UC_ARM_REG_SP)
@@ -34,8 +58,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "dev"))
 import bk_ble  # noqa: E402
+import firmwares  # noqa: E402
 import fwtool  # noqa: E402
 import locate  # noqa: E402
+import same_code  # noqa: E402
 
 ROM = 0x10000
 RAM = 0x3F0000
@@ -46,6 +72,34 @@ MBUF = 0x483000
 CTXT = 0x483100
 STACK = 0x48F000
 STOP = 0x200000
+
+PROGRAM_BASE = 0x11000             # where the application sits in flash
+BLOCK = 0x600
+STAGING = (0x12A000, 0xA6000)       # the download partition: set by the boot loader the 1.5.21 dumps carry
+BOOT_LOADER = "926a570bff3722a759130eb4fca83f001d22a502e6025ad0be9352674ffb7baf"
+
+# What the code of 1.5.21 refers to around the callback slot: the words at
+# these offsets from the slot, and the places in the record that starts at
+# slot + 0x10 that it reads, writes and passes on. Every other firmware is
+# compared with this.
+SLOT_WORDS = {0x14C, 0x144, -4, 0x10C, 0x114, 0x110, 0x4, 0x10, 0x148, 0}
+RECORD_USES = {("read", 0x50), ("read", 4), ("read", 0xE4), ("write", 0xE4), ("write", 0),
+               ("argument", 0), ("argument", 4), ("argument", 0x50), ("argument", 0xE4), ("argument", 0xE6)}
+ALLOCATOR_ENTRY = bytes.fromhex("f7b5002801d100205ce00029fbd00429")
+SAME_CODE = {                      # routine: how many calls deep it is compared with 1.5.21
+    "flash": (4, ("flash_read", "flash_write", "flash_erase")),
+    "reboot": (2, ("reboot",)),
+    "stock_callback": (1, ("stock_callback",)),
+    "gatt_callback": (1, ("gatt_callback",)),
+    "decoder": (0, ("decoder",)),
+}
+STATUS = {                         # what has been shown for each firmware; a decision, not a test result
+    "1.5.21": "device-proven",
+    "1.5.40": "beta",
+}
+
+md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+md.detail = True
 
 
 class Light:
@@ -157,6 +211,160 @@ class Light:
         return True
 
 
+# ------------------------------------------------- what the firmware keeps around the slot
+
+def slot_words(image, slot):
+    """Offsets from the callback slot of the words near it that the code
+    holds as constants, and the places in the record after the slot that it
+    reaches from them."""
+    words = {address - slot for address in range(slot - 0x20, slot + 0x180)
+             if image.constants(address)}
+    uses = set()
+    for literal in image.constants(slot + 0x10):
+        for site in locate.literal_loads(image, literal):
+            uses |= reach(image, site, slot + 0x10)
+    return words, uses
+
+
+def reach(image, site, base, count=40):
+    """How far into the record at `base` the code reaches within `count`
+    instructions after `site`, which loads the record's address: a set of
+    (kind, offset)."""
+    regs = {}                          # register -> its offset from the base
+    uses = set()
+    offset = site - fwtool.ROM
+    for ins in md.disasm(image.code[offset:offset + 2 * count], site):
+        ops = ins.operands
+        mnemonic = ins.mnemonic
+        fresh = {}
+        if same_code.loads_constant(ins):
+            if image.u32(same_code.literal_of(ins)) == base:
+                fresh[ins.reg_name(ops[0].reg)] = 0
+        elif mnemonic.startswith("ldr") and len(ops) == 2 and ops[1].type == ARM_OP_MEM and ops[1].mem.base != ARM_REG_PC:
+            origin = regs.get(ins.reg_name(ops[1].mem.base))
+            if origin is not None:
+                uses.add(("read", origin + ops[1].mem.disp))
+        elif mnemonic.startswith("str") and len(ops) == 2 and ops[1].type == ARM_OP_MEM:
+            origin = regs.get(ins.reg_name(ops[1].mem.base))
+            if origin is not None:
+                uses.add(("write", origin + ops[1].mem.disp))
+        elif mnemonic in ("bl", "blx"):
+            for register, origin in list(regs.items()):
+                if register in ("r0", "r1", "r2", "r3"):
+                    uses.add(("argument", origin))      # a pointer into the record handed to another function
+                    regs.pop(register)                    # a call may change the argument registers
+        elif ops and ops[0].type == ARM_OP_REG:
+            destination = ins.reg_name(ops[0].reg)
+            if len(ops) == 2 and ops[1].type == ARM_OP_REG and regs.get(ins.reg_name(ops[1].reg)) is not None:
+                fresh[destination] = regs[ins.reg_name(ops[1].reg)]                    # a copy
+            elif len(ops) == 3 and ops[1].type == ARM_OP_REG and ops[2].type == ARM_OP_IMM \
+                    and regs.get(ins.reg_name(ops[1].reg)) is not None:
+                fresh[destination] = regs[ins.reg_name(ops[1].reg)] + ops[2].imm        # a copy plus a distance
+            elif len(ops) == 2 and ops[1].type == ARM_OP_IMM and regs.get(destination) is not None:
+                fresh[destination] = regs[destination] + (ops[1].imm if not mnemonic.startswith("sub") else -ops[1].imm)
+        for register in (ins.reg_name(r) for r in ins.regs_access()[1]):
+            regs.pop(register, None)            # a register written in any other way loses its meaning
+        regs.update(fresh)
+    return uses
+
+
+# ------------------------------------------------------- the allocator and the first write
+
+def allocator(image):
+    """The image's memory allocator, by its first sixteen bytes."""
+    sites = [ROM + match.start() for match in re.finditer(re.escape(ALLOCATOR_ENTRY), image.code)]
+    return locate.one(sites, "allocator")
+
+
+def allocated_together(image, profile):
+    """Take the two receive blocks from the image's own allocator out of one
+    large free block, then send the tools' overflow write through the image's
+    own decoder. Returns (state minus fragment, the copy address afterwards)."""
+    uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
+    uc.mem_map(ROM, (len(image.code) + 0xFFF) & ~0xFFF)
+    uc.mem_write(ROM, image.code)
+    uc.mem_map(STOP, 0x1000)
+    uc.mem_write(STOP + 0x100, b"\x70\x47")      # a lock callback that does nothing; functions return to STOP
+    uc.mem_map(RAM, 0xA0000)
+    controls = next(value for ins in same_code.Function(image, allocator(image)).code if same_code.loads_constant(ins)
+                    for value in [image.u32(same_code.literal_of(ins))] if value in locate.RAM_VARIABLES)
+    heap = 0x400800
+    block = 0x410000
+    for address, value in ((controls, STOP + 0x101), (controls + 4, STOP + 0x101), (controls + 0xC, 4096),
+                            (heap, block), (heap + 0xC, 4096), (block, 4096), (block + 4, 0)):
+        uc.mem_write(address, struct.pack("<I", value))
+
+    def allocate(size):
+        for register, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1), (heap, size)):
+            uc.reg_write(register, value)
+        uc.reg_write(UC_ARM_REG_SP, STACK)
+        uc.reg_write(UC_ARM_REG_LR, STOP | 1)
+        uc.emu_start(allocator(image) | 1, STOP, count=15000)
+        return uc.reg_read(UC_ARM_REG_R0)
+
+    state, fragment = allocate(24), allocate(20)
+    assert state and fragment, "the receive allocations failed"
+    uc.mem_write(state, b"\0" * 24)
+    uc.mem_write(fragment, b"\0" * 20)
+    uc.mem_write(state + 0x14, struct.pack("<I", fragment))
+    packet = bk_ble.overflow_packet(profile["callback_slot"])
+    uc.mem_write(VALUE, packet)
+    for register, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2), (state, VALUE, len(packet))):
+        uc.reg_write(register, value)
+    uc.reg_write(UC_ARM_REG_SP, STACK)
+    uc.reg_write(UC_ARM_REG_LR, STOP | 1)
+    uc.emu_start(profile["decoder"] | 1, STOP, count=15000)
+    return state - fragment, struct.unpack("<I", uc.mem_read(state + 0x14, 4))[0]
+
+
+# -------------------------------------------------------------------------- profiles
+
+def build_stubs(profile):
+    """Stage images assembled for addresses that the tools do not ship images for (see tools/stub.S)."""
+    spec = importlib.util.spec_from_file_location("build", ROOT / "tools" / "build_stub.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    return build.build(ROOT / "tools" / "stub.S", False, {
+        "SLOT": profile["callback_slot"], "STATEPTR": profile["state_variable"], "PPTR": profile["packet_variable"],
+        "STOCK": profile["stock_callback"] | 1, "RESET": profile["reboot"] | 1,
+        "MARK": profile["marker"], "READ": profile["flash_read"] | 1})
+
+
+def images_for(version, profile):
+    """The program images the tools ship for `version`, checked against the
+    source. For a firmware the tools do not offer, they are assembled here."""
+    try:
+        firmware = firmwares.load(version)
+    except ValueError:
+        stage1, stage2 = build_stubs(profile)
+        return {"stage1": stage1, "stage2": stage2, "stage2_memread": b""}
+    spec = importlib.util.spec_from_file_location("build", ROOT / "tools" / "build_stub.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    assert build.images(ROOT / "tools" / "stub.S", version) == tuple(firmware.images.values()), \
+        "the shipped images are not what the source builds to for these addresses"
+    return {name: firmware.stage(name) for name in ("stage1", "stage2", "stage2_memread")}
+
+
+def containers_of(dump):
+    """The decrypted boot loader and application of a flash dump, through the
+    code of the census. Either is None when the dump holds no such container."""
+    import importlib
+    census = importlib.import_module("firmware_census")
+    found = {"bootloader": None, "app": None}
+    for _offset, layout, container in census.containers(dump):
+        partition = next(p for p in layout.partitions if p.name == container.header.name)
+        found[container.header.name] = bytes(census.decrypt_code(partition, container.payload))
+    return found["bootloader"], found["app"]
+
+
+def reference_sums(dump, image):
+    """The sums of the whole 1536-byte blocks of the program area of a public
+    flash dump that holds `image`, as the flash driver reads them."""
+    return [sum(dump[PROGRAM_BASE + i * BLOCK:PROGRAM_BASE + (i + 1) * BLOCK]) & 0xFFFFFFFF
+            for i in range(len(image) // BLOCK)]
+
+
 def check(results, condition, label):
     results.append(bool(condition))
     print(("PASS " if condition else "FAIL ") + label)
@@ -166,23 +374,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("image", type=Path)
     parser.add_argument("--profile", default="1.5.21", help="firmware version of the image (default 1.5.21)")
-    parser.add_argument("--record", type=Path, help="write the addresses, the stub hashes and the result to this file")
+    parser.add_argument("--record", type=Path, help="write the addresses, the image checksums and the results to this file")
+    parser.add_argument("--dump", type=Path, help="a public 2 MB flash dump of this firmware, for the reference sums")
+    parser.add_argument("--reference", type=Path, default=ROOT / "access" / "extracted" / "gleco_1.5.21" / "app.bin",
+                        help="the 1.5.21 application image, for the code comparison")
     args = parser.parse_args()
-    image = args.image.read_bytes()
-    profile = locate.profile(fwtool.Image(image))
+    image_bytes = args.image.read_bytes()
+    image = fwtool.Image(image_bytes)
+    profile = locate.profile(image)
     if args.profile == "1.5.21":
         for name, expected in locate.REFERENCE.items():
             assert profile[name] == expected, name               # the tools' own stub images are used
-        stage1, stage2 = bk_ble.STAGE1.read_bytes(), bk_ble.STAGE2.read_bytes()
-    else:
-        stage1, stage2 = build_stubs(profile)
-    light = Light(image, profile, stage1, stage2)
+    images = images_for(args.profile, profile)
+    stage1, stage2 = images["stage1"], images["stage2"]
+    light = Light(image_bytes, profile, stage1, stage2)
     slot = profile["callback_slot"]
     results = []
 
     # ---- install ------------------------------------------------------------
-    bk_ble.TARGET = slot
-    writes = [light.write(bk_ble.overflow_packet())]
+    writes = [light.write(bk_ble.overflow_packet(slot))]
     check(results, writes[0] and light.get(light.state + 0x14) == slot,
           "the first write aims the copy address at the callback slot and returns")
     writes.append(light.write(b"\x01" + stage1))
@@ -242,40 +452,68 @@ def main():
     check(results, not light.write(bk_ble.command(bk_ble.CMD_RESET)) and light.resets == [True],
           "reset: the reboot routine is reached, and nothing follows it")
 
+    # ---- what the firmware keeps around the slot -----------------------------
+    words, uses = slot_words(image, slot)
+    check(results, words == SLOT_WORDS,
+          f"the code refers to the same words around the callback slot as in 1.5.21 ({len(words)} words)")
+    check(results, uses == RECORD_USES,
+          f"the record after the slot is read, written and passed on at the same places as in 1.5.21 ({sorted(uses)})")
+
+    # ---- the same code as 1.5.21 --------------------------------------------
+    reference = fwtool.Image(image_bytes) if args.profile == "1.5.21" else fwtool.Image(args.reference.read_bytes())
+    reference_profile = locate.REFERENCE if args.profile == "1.5.21" else locate.profile(reference)
+    for name, (levels, routines) in SAME_CODE.items():
+        compared, functions, same = 0, 0, True
+        for routine in routines:
+            verdict, record = same_code.same(reference, reference_profile[routine], image, profile[routine], levels)
+            compared, functions = compared + 1, functions + record.functions
+            same &= verdict
+        check(results, same, f"the {name.replace('_', ' ')} code is the same as in 1.5.21, {levels} calls deep "
+                              f"({functions} functions)")
+
+    # ---- the allocator and the first write -----------------------------------
+    distance, aimed = allocated_together(image, profile)
+    check(results, distance == 28, f"the image's allocator places the two receive blocks side by side ({distance})")
+    check(results, aimed == slot, f"the overflow write then aims the copy address at the callback slot ({aimed:#x})")
+
+    passed = sum(results)
     print()
-    print(f"{sum(results)}/{len(results)} checks passed ({args.profile}, fault: {light.fault})")
+    print(f"{passed}/{len(results)} checks passed ({args.profile}, fault: {light.fault})")
     if args.record:
-        args.record.parent.mkdir(parents=True, exist_ok=True)
-        args.record.write_text(json.dumps({
-            "version": args.profile,
-            "application_sha256": hashlib.sha256(image).hexdigest(),
-            "addresses": {name: f"{value:#010x}" for name, value in profile.items()},
-            "stub_sha256": {"stage1": hashlib.sha256(stage1).hexdigest(), "stage2": hashlib.sha256(stage2).hexdigest()},
-            "emulator_checks": f"{sum(results)}/{len(results)}",
-            "evidence": ("run on two lights, and emulated" if args.profile == "1.5.21" else
-                         "emulated only: not run on a light. The flash and reboot routines were found by "
-                         "the shape of their code and were not run in the emulator"),
-            "note": ("The stage 1 image the tools ship reaches the reboot routine through a "
-                     "two-instruction trampoline at 0x44A89." if args.profile == "1.5.21" else ""),
-        }, indent=1) + "\n")
-    return 0 if all(results) else 1
+        record_profile(args, profile, images, image_bytes, f"{passed}/{len(results)}")
+    return 0 if passed == len(results) else 1
 
 
-def build_stubs(profile):
-    """Stage images assembled for the addresses of `profile` (see tools/stub.S)."""
-    spec = importlib.util.spec_from_file_location("build", ROOT / "tools" / "build_stub.py")
-    build = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(build)
-    addresses = {
-        "SLOT": profile["callback_slot"],
-        "STATEPTR": profile["state_variable"],
-        "PPTR": profile["packet_variable"],
-        "STOCK": profile["stock_callback"] | 1,
-        "RESET": profile["reboot"] | 1,
-        "MARK": profile["marker"],
-        "READ": profile["flash_read"] | 1,
+def record_profile(args, profile, images, image, checks):
+    """Write the firmware's profile for the tools."""
+    if args.dump is None:
+        raise SystemExit("recording needs --dump: a public flash dump of this firmware")
+    record = {
+        "version": args.profile,
+        "status": STATUS.get(args.profile, "emulated only"),
+        "application_sha256": hashlib.sha256(image).hexdigest(),
+        "addresses": {name: f"{value:#010x}" for name, value in profile.items()},
+        "stub_sha256": {name: hashlib.sha256(data).hexdigest() for name, data in images.items() if data},
+        "emulator_checks": checks,
+        "flash": {"staging_start": f"{STAGING[0]:#x}", "staging_size": f"{STAGING[1]:#x}"},
+        "program": {"base": PROGRAM_BASE, "block": BLOCK},
+        "evidence": ("run on two lights, and emulated" if args.profile == "1.5.21" else
+                     "emulated only: not run on a light. The flash and reboot routines are the same code as in 1.5.21"),
+        "note": ("The stage 1 image the tools ship reaches the reboot routine through a "
+                 "two-instruction trampoline at 0x44A89." if args.profile == "1.5.21" else ""),
     }
-    return build.build(ROOT / "tools" / "stub.S", False, addresses)
+    dump = args.dump.read_bytes()
+    boot_loader, application = containers_of(dump)
+    if application != image:
+        raise SystemExit("the dump does not hold this application image")
+    record["program"].update(sums=reference_sums(dump, image), size=len(image))
+    record["flash"]["boot_loader"] = hashlib.sha256(boot_loader).hexdigest()
+    # The staging area's place and size are known from the lights that run 1.5.21. A dump
+    # with the same boot loader installs a staged image in the same way.
+    record["flash"]["staging_layout_verified"] = record["flash"]["boot_loader"] == BOOT_LOADER
+    args.record.parent.mkdir(parents=True, exist_ok=True)
+    args.record.write_text(json.dumps(record, indent=1) + "\n")
+    print(f"profile written to {args.record}")
 
 
 if __name__ == "__main__":

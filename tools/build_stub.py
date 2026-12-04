@@ -8,18 +8,26 @@ armv5te target and nm.
 
   build_stub.py              stub-stage1.bin and stub-stage2.bin
   build_stub.py --memread    also stub-stage2-mem.bin, in which command 5
-                             copies memory (RAM, peripheral registers)
-                             instead of summing flash
+                              copies memory (RAM, peripheral registers)
+                              instead of summing flash
+  build_stub.py --firmware 1.5.40 --memread
+                             the same three images for the addresses of
+                              another firmware, written to stubs/<version>/
 
-The three images are in the repository.  Rebuilding them must give the
-same bytes; check with a checksum if you change the source.
+The images for 1.5.21 are in this directory.  Rebuilding them must give the
+same bytes; check with a checksum if you change the source.  The images for
+another firmware must match the checksums in that firmware's profile in
+dev/profiles/, which were recorded when they were tested.
 """
 
 import argparse
+import hashlib
 import struct
 import subprocess
 import tempfile
 from pathlib import Path
+
+import firmwares
 
 SLOT = 0x3F9284                      # the callback slot of firmware 1.5.21
 STAGE1, STAGE2, LIMIT = SLOT, SLOT + 0x6C, SLOT + 0xF4
@@ -67,21 +75,42 @@ def build(source, memread, addresses=None):
         return s1, s2
 
 
+def images(source, version):
+    """The three stage images for a firmware: (stage 1, stage 2, stage 2 with the memory read)."""
+    addresses = firmwares.defines(version) if version != firmwares.DEFAULT else None
+    s1, s2 = build(source, False, addresses)
+    _, m2 = build(source, True, addresses)
+    return s1, s2, m2
+
+
 def main():
     here = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--memread", action="store_true", help="also build the memory-read variant of stage 2")
+    parser.add_argument("--firmware", default=firmwares.DEFAULT, metavar="VERSION",
+                        help="firmware whose addresses to build for (default 1.5.21); "
+                             "the images then go to stubs/<version>/")
     args = parser.parse_args()
-    s1, s2 = build(here / "stub.S", False)
-    (here / "stub-stage1.bin").write_bytes(s1)
-    (here / "stub-stage2.bin").write_bytes(s2)
-    print(f"stage 1: {len(s1)} bytes, ends {STAGE1 + len(s1) - 1:#x}; "
-          f"stage 2: {len(s2)} bytes, ends {STAGE2 + len(s2) - 1:#x}")
-    if args.memread:
-        _, m2 = build(here / "stub.S", True)
-        (here / "stub-stage2-mem.bin").write_bytes(m2)
-        print(f"stage 2 (memory read): {len(m2)} bytes, ends {STAGE2 + len(m2) - 1:#x}")
+    source = here / "stub.S"
+    if args.firmware == firmwares.DEFAULT:
+        s1, s2 = build(source, False)
+        (here / "stub-stage1.bin").write_bytes(s1)
+        (here / "stub-stage2.bin").write_bytes(s2)
+        print(f"stage 1: {len(s1)} bytes, ends {STAGE1 + len(s1) - 1:#x}; "
+              f"stage 2: {len(s2)} bytes, ends {STAGE2 + len(s2) - 1:#x}")
+        if args.memread:
+            _, m2 = build(source, True)
+            (here / "stub-stage2-mem.bin").write_bytes(m2)
+            print(f"stage 2 (memory read): {len(m2)} bytes, ends {STAGE2 + len(m2) - 1:#x}")
+        return 0
+    s1, s2, m2 = images(source, args.firmware)
+    folder = here / "stubs" / args.firmware
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, image in zip(firmwares.IMAGE_NAMES, (s1, s2, m2)):
+        (folder / name).write_bytes(image)
+        print(f"{folder / name}: {len(image)} bytes, sha256 {hashlib.sha256(image).hexdigest()}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
