@@ -44,6 +44,18 @@ For 1.5.32, 1.5.40 and 1.6.0, `dev/same_code.py` shows that these
 routines are the same code as in 1.5.21, where they ran on lights. The
 decoder and the stock callback are the same code too.
 
+## Runs on lights
+
+| Date | Firmware | Light | Result |
+| --- | --- | --- | --- |
+| 2026-12-03 and 2026-12-04 | 1.5.21 | two Novostella floodlights | Full chain: the kickstart was written and installed |
+| 2026-12-04 | 1.5.40 | one of the same floodlights, after it was flashed with an image built by `dev/build_tuya_image.py` | The resident program ran and the firmware check passed on all 631 blocks; the flash test passed. The kickstart install has not been run yet |
+
+On 1.5.40 the first start behaved as 1.5.21 does when the two receive
+blocks are not side by side: the three writes were accepted and the
+program did not run. Nothing on the light changed in that attempt. After
+one power cycle the program ran.
+
 ## Phases
 
 ### 0. Baseline and workspace
