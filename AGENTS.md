@@ -121,12 +121,8 @@ by hand from the public FlashDumps collection.
 
 ## Git practice
 
-- `master` is the default branch. `firmware-matrix` is kept at the same
-  commit as `master`. To commit a change to both, commit on `master`,
-  move `firmware-matrix` to the same commit, and push both.
-- Make small commits, each with a message that says what changed and
-  why. Commit with the identity already configured in the repository.
-- Do not rewrite history or force a push unless the user asks for it.
+Make small commits, each with a message that says what changed and why.
+Commit with the identity already configured in the repository.
 
 ## Scope
 
