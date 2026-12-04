@@ -11,16 +11,8 @@ overflow gives control over a write pointer in the light's memory, and
 from there over the light's flash. The description of the bug and of the
 whole chain is in [docs/exploit.md](docs/exploit.md).
 
-## Read this first
+## Quick Note
 
-- **Use it on lights you own.** Replacing firmware on a device that is not
-  yours is illegal in most places.
-- **The change is permanent.** The new firmware replaces the original one.
-  Restoring the original firmware needs a serial connection to the chip.
-  Nothing in the light's own software will bring it back.
-- **Read before you write.** The tools can read a light's firmware version
-  and wiring first. Do that before you change anything, so you know what
-  you are starting from.
 - **The first step may need a power cycle.** The bug only works
   when two memory areas happen to sit side by side, and that is decided
   when the light starts. If the first step does not take, the light is
@@ -42,28 +34,6 @@ records the tested versions and the limits of the emulator result. The
 [firmware matrix plan](docs/firmware-matrix-plan.md) tracks the work of
 testing the full chain against public firmware images.
 
-## Tuya T1 / BK7238 lights
-
-The T1-U-HL module (FCC ID `2ANDL-T1-U-HL`) uses a BK7238. One such light
-reported Tuya firmware `1.0.23` and advertised the `FD50` Bluetooth service.
-It exposed the `FD50` write, notify and read characteristics, rather than
-the `1910` service and `2B11`/`2B10` characteristics used by this installer.
-`scan.py` labels these interfaces so an FD50 light is not mistaken for a
-supported target.
-
-The install chain also relies on BK7231N firmware RAM addresses, its BLE
-packet handler and its flash partition layout. A BK7238 Kickstart image alone
-does not make that chain work on T1. The [T1-U LibreTiny board definition](https://docs.libretiny.eu/boards/t1-u/)
-uses `bk72xx: board: t1-u` for ESPHome and documents a different download
-partition. [ESPHome Kickstart](https://github.com/libretiny-eu/esphome-kickstart/releases)
-publishes a separate BK7238 Tuya image.
-
-For initial wireless installation, [UnTuyaOS3](https://github.com/tuya-cloudcutter/UnTuyaOS3)
-provides a T1-specific Wi-Fi AP workflow. Its [compatibility list](https://github.com/tuya-cloudcutter/UnTuyaOS3/wiki/Device-Compatibility)
-includes `oem_t1_light` firmware `1.0.23` among versions expected to work.
-The version match is a compatibility lead, not a verified install on this
-particular light. Its wiring and ESPHome output pins still need to be
-identified for the final configuration.
 
 ## What you need
 
