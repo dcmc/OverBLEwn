@@ -33,6 +33,7 @@ import os
 import re
 from pathlib import Path
 
+import firmwares
 from bk_ble import InstallFailed, Session
 
 KV_START, KV_SIZE = 0x1EE000, 0x10000          # key-value store
@@ -120,7 +121,7 @@ async def run(args):
     for p in (kv_path, uf_path):
         if not p.exists():
             os.close(os.open(p, os.O_WRONLY | os.O_CREAT, 0o600))
-    session = Session(args.address)
+    session = Session(args.address, firmwares.load(args.firmware))
     try:
         await session.run(lambda l: l.reload())
         await dump(session, KV_START, KV_SIZE, kv_path)
@@ -172,6 +173,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("address", help="Bluetooth address of the light")
     parser.add_argument("outdir", help="directory for the two dump files (created private)")
+    firmwares.add_argument(parser)
     args = parser.parse_args()
     return asyncio.run(run(args))
 

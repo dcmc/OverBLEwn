@@ -1,64 +1,79 @@
 #!/usr/bin/env python3
 """Test flash access on the light through the resident stub.
 
-Needs the stub on the current boot (install_stub.py).  The script loads
-stage 2 again, reads the first bytes of the download partition and of its
-last sector through the flash driver, then runs one erase / write /
-read-back / erase cycle on the last sector (0x1CF000).  Eight bytes are
-written and the sector is erased again, so nothing remains on the flash.
+Needs the stub on the current boot (install_stub.py).  The script first
+checks that the light runs the firmware it was given with --firmware: it
+compares sums of blocks of the program area with public flash dumps of
+that firmware.  It then loads stage 2 again, reads the first bytes of the
+staging area and of its last sector through the flash driver, and runs
+one erase / write / read-back / erase cycle on the last sector
+(0x1CF000).  Eight bytes are written and the sector is erased again, so
+nothing remains on the flash.
 
 Every read must show erased bytes except the read-back, which must be the
 written text.
+
+This is the step that shows the chain works on a light. Run it before
+anything that stays on the flash.
 """
 
 import argparse
 import asyncio
 
-from bleak import BleakClient
+import firmwares
+from bk_ble import (FINGERPRINT_STEP, CMD_ERASE, CMD_WRITE, InstallFailed, Session,
+                   check_firmware)
 
-from bk_ble import CMD_ERASE, CMD_WRITE, Light, NOTIFY_UUID, OTA_START, STAGE2, TEST_SECTOR
 
+async def run(address, firmware):
+    sector = firmware.test_sector
+    session = Session(address, firmware)
+    try:
+        bad = await check_firmware(session)
+        checked = firmware.blocks_checked(FINGERPRINT_STEP)
+        if bad:
+            print(f"The light does not run firmware {firmware.version}: {len(bad)} of {checked} sampled "
+                  "blocks of the program area differ from public dumps of that firmware.", flush=True)
+            return 3
+        print(f"the light runs firmware {firmware.version}: all {checked} sampled blocks of the program "
+              "area match public dumps of that firmware", flush=True)
 
-async def run(address, sector):
-    stage2 = STAGE2.read_bytes()
-    async with BleakClient(address, timeout=15) as client:
-        light = Light(client)
-        await client.start_notify(NOTIFY_UUID, lambda _s, d: light.notifications.append(bytes(d)))
+        await session.run(lambda l: l.reload())
+        print("stage 2 loaded", flush=True)
 
-        try:
-            await light.reply()
-        except Exception as exc:
-            print(f"no reply to a normal request ({type(exc).__name__}); the stub is not active on this boot. "
-                  "Run install_stub.py after a power cycle.")
-            return 2
-        await light.reload(stage2)
-        print("stage 2 loaded")
+        start = firmware.staging_start
+        print(f"staging area start {start:#x}: {(await session.run(lambda l: l.readmem(start, 2))).hex()}")
+        print(f"test sector {sector:#x} before:  {(await session.run(lambda l: l.readmem(sector, 2))).hex()}")
 
-        print(f"download partition start {OTA_START:#x}: {(await light.readmem(OTA_START, 2)).hex()}")
-        print(f"test sector {sector:#x} before:  {(await light.readmem(sector, 2)).hex()}")
-
-        rc = await light.result(CMD_ERASE, sector)
+        rc = await session.run(lambda l: l.result(CMD_ERASE, sector))
         print(f"erase {sector:#x}: result {rc}")
-        print(f"  after erase: {(await light.readmem(sector, 2)).hex()}")
+        print(f"  after erase: {(await session.run(lambda l: l.readmem(sector, 2))).hex()}")
 
-        rc = await light.result(CMD_WRITE, sector + 0x10, 8, b"NOVOTEST")
+        rc = await session.run(lambda l: l.result(CMD_WRITE, sector + 0x10, 8, b"NOVOTEST"))
         print(f"write 8 bytes at {sector + 0x10:#x}: result {rc}")
-        back = await light.readmem(sector + 0x10, 2)
+        back = await session.run(lambda l: l.readmem(sector + 0x10, 2))
         print(f"  read back:  {back.hex()} ({'OK' if back == b'NOVOTEST' else 'MISMATCH'})")
 
-        rc = await light.result(CMD_ERASE, sector)
+        rc = await session.run(lambda l: l.result(CMD_ERASE, sector))
         print(f"final erase {sector:#x}: result {rc}")
-        print(f"  now:        {(await light.readmem(sector + 0x10, 2)).hex()}")
+        print(f"  now:        {(await session.run(lambda l: l.readmem(sector + 0x10, 2))).hex()}")
         return 0 if back == b"NOVOTEST" else 1
+    except InstallFailed as exc:
+        print(f"FAILED: {exc}; {session.connections} connections, {session.writes} writes", flush=True)
+        return 1
+    finally:
+        await session.close()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("address", help="Bluetooth address of the light")
-    parser.add_argument("--sector", type=lambda v: int(v, 0), default=TEST_SECTOR,
-                        help=f"sector to test (default {TEST_SECTOR:#x}, the last of the download partition)")
+    firmwares.add_argument(parser)
     args = parser.parse_args()
-    return asyncio.run(run(args.address, args.sector))
+    firmware = firmwares.load(args.firmware)
+    if firmware.notice:
+        print(firmware.notice, flush=True)
+    return asyncio.run(run(args.address, firmware))
 
 
 if __name__ == "__main__":

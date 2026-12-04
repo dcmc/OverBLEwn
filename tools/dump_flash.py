@@ -19,6 +19,7 @@ import asyncio
 import os
 from pathlib import Path
 
+import firmwares
 from bk_ble import BLOCK, CMD_CHECKSUM, InstallFailed, Session
 
 
@@ -59,7 +60,7 @@ async def run(args):
     out = Path(args.out)
     fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     os.close(fd)                                    # created private, even on resume
-    session = Session(args.address)
+    session = Session(args.address, firmwares.load(args.firmware))
     try:
         await session.run(lambda l: l.reload())     # the standard stage 2, in case a variant is loaded
         return await dump(session, start, size, out)
@@ -76,6 +77,7 @@ def main():
     parser.add_argument("start", help="first flash address, e.g. 0x1EE000")
     parser.add_argument("size", help="bytes to read, e.g. 0x10000")
     parser.add_argument("out", help="output file (appended to if it exists)")
+    firmwares.add_argument(parser)
     args = parser.parse_args()
     return asyncio.run(run(args))
 

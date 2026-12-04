@@ -24,12 +24,16 @@ from bleak.exc import BleakError, BleakGATTProtocolError
 WRITE_UUID = "00002b11-0000-1000-8000-00805f9b34fb"      # commands and requests go here
 NOTIFY_UUID = "00002b10-0000-1000-8000-00805f9b34fb"     # replies arrive here
 
+# The addresses of firmware 1.5.21. A device on another firmware is handled
+# through its Firmware object, which holds that firmware's addresses.
 TARGET = 0x3F9284                 # the GATT callback slot in static RAM
 TOTAL = 0x300                     # a declared packet length that never completes
 
 OTA_START = 0x12A000              # download partition of the BK7231N Tuya layout
 OTA_SIZE = 0xA6000
 TEST_SECTOR = OTA_START + OTA_SIZE - 0x1000                # 0x1CF000, used by the flash test
+
+FINGERPRINT_STEP = 26             # the firmware check reads every 26th block of the program area
 
 # Command words of the resident stub
 CMD_READ, CMD_RESET, CMD_ERASE, CMD_WRITE, CMD_CHECKSUM, CMD_LOAD = range(1, 7)
@@ -38,7 +42,7 @@ BLOCK = 0x600                     # bytes per checksum command (the stub always 
 MAX_DATA = 224                    # bytes of data per write command
 
 HERE = Path(__file__).resolve().parent
-STAGE1 = HERE / "stub-stage1.bin"
+STAGE1 = HERE / "stub-stage1.bin"            # the three images of firmware 1.5.21
 STAGE2 = HERE / "stub-stage2.bin"            # standard stage 2: command 5 sums flash
 STAGE2_MEMREAD = HERE / "stub-stage2-mem.bin"  # variant: command 5 copies memory
 
@@ -77,21 +81,22 @@ def info_packet(seq):
     return b"\x00" + bytes((len(frame), 0x30)) + frame
 
 
-def overflow_packet():
+def overflow_packet(target=TARGET):
     """The 55-byte write that overflows the fragment buffer.
 
     The 52 bytes after the three-byte header land from the start of the
     20-byte fragment buffer up to the state object's copy address.  They
     restore the buffer's guard byte (offset 23) and the state object's
     size field (24), set a large packet length (28) and a zero byte
-    count (36), and point the copy address (48) at the callback slot.
+    count (36), and point the copy address (48) at the callback slot,
+    which sits at a different address in each firmware.
     """
     payload = bytearray(range(52))
     payload[23] = 0x55
     payload[24:28] = struct.pack("<I", 32)
     payload[28:32] = struct.pack("<I", TOTAL)
     payload[36:44] = b"\x00" * 8
-    payload[48:52] = struct.pack("<I", TARGET)
+    payload[48:52] = struct.pack("<I", target)
     return b"\x00\x38\x30" + bytes(payload)
 
 
@@ -126,14 +131,35 @@ def marker_bytes(parts, expected_ack):
     return body[55:75]
 
 
+async def check_firmware(session, step=FINGERPRINT_STEP):
+    """Compare sums of blocks of the program area with the reference sums of
+    the session's firmware, which were taken from public flash dumps of it.
+    Returns the offsets of the blocks that differ.
+
+    The sums come back through the resident program, so this also shows that
+    the program works on the light. Each block is one step for the session,
+    so a link that ends repeats one block, not the whole check. With `step`
+    1 every block is compared.
+    """
+    reference = session.firmware.reference
+    bad = []
+    for index in range(0, len(reference["sums"]), step):
+        address = reference["base"] + index * reference["block"]
+        got = await session.run(lambda l, a=address: l.result(CMD_CHECKSUM, a))
+        if got != reference["sums"][index]:
+            bad.append(address)
+    return bad
+
+
 class Light:
     """Commands and requests over one connection to a light that runs the
     resident stub."""
 
     pause = 0.04                   # seconds between a command and the next write
 
-    def __init__(self, client):
+    def __init__(self, client, firmware):
         self.client = client
+        self.firmware = firmware
         self.notifications = []
         self.seq = 3000
         self.writes = 0
@@ -191,10 +217,11 @@ class Light:
             return marker_bytes(await self.fragments(before, 4.0), self.seq)
 
     async def reload(self, stage2=None):
-        """Load stage 2 (the standard image unless one is given) again: a
-        fragment-0 restart, then stage 2 as fragment 1 with command 6."""
+        """Load stage 2 (the firmware's standard image unless one is given)
+        again: a fragment-0 restart, then stage 2 as fragment 1 with
+        command 6."""
         if stage2 is None:
-            stage2 = STAGE2.read_bytes()
+            stage2 = self.firmware.stage("stage2")
         await self.write(b"\x00\x80\x06\x30" + b"\x00" * 8)           # restart (fragment 0)
         await self.write(b"\x01" + b"\x00" * 4 + struct.pack("<I", CMD_LOAD) + stage2)
         await asyncio.sleep(0.2)
@@ -222,8 +249,9 @@ class Session:
     and repeats the step in progress (every step is safe to repeat).
     """
 
-    def __init__(self, address, limit=20.0):
+    def __init__(self, address, firmware, limit=20.0):
         self.address = address
+        self.firmware = firmware
         self.limit = limit               # seconds of work per connection
         self.client = None
         self.light = None
@@ -256,7 +284,7 @@ class Session:
                     raise
                 await asyncio.sleep(1.0)
         self.client = client
-        self.light = Light(client)
+        self.light = Light(client, self.firmware)
         await client.start_notify(NOTIFY_UUID, lambda _s, d: self.light.notifications.append(bytes(d)))
         self.opened = time.monotonic()
         self.connections += 1
@@ -264,7 +292,7 @@ class Session:
     async def confirm(self):
         """The stub answers: a flash read of the erased test sector returns
         twenty 0xFF bytes.  This works with both stage 2 variants."""
-        got = await self.light.readmem(TEST_SECTOR, 5)
+        got = await self.light.readmem(self.firmware.test_sector, 5)
         if got != b"\xff" * 20:
             raise InstallFailed("the stub does not answer; if the light was power-cycled, "
                                 "run install_stub.py first")

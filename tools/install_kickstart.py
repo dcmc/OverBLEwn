@@ -2,10 +2,17 @@
 """Write an ESPHome kickstart image to the light's download partition,
 verify it, and (only with --reset) reboot the light.
 
-Needs the resident stub on the current boot (install_stub.py).
+Needs the resident stub on the current boot (install_stub.py).  Name the
+firmware the light runs with --firmware: the image goes to the staging area
+through the program images of that firmware, and before anything is erased
+the light's program area is compared with public flash dumps of the firmware.
+The run stops if they differ.
 
 The image is the release file named kickstart-<chip>-tuya-<date>.ota.ug.bin
 from the esphome-kickstart project.  Only the BK7231N build was tested.
+
+For a firmware that has not been run on a light (a beta), the script asks
+for confirmation before it erases anything, unless --yes is given.
 
 Steps:
 
@@ -34,7 +41,9 @@ from pathlib import Path
 
 from bleak.exc import BleakError
 
-from bk_ble import Session, InstallFailed, CMD_ERASE, CMD_WRITE, CMD_CHECKSUM, CMD_RESET, OTA_START
+import firmwares
+from bk_ble import (FINGERPRINT_STEP, Session, InstallFailed, CMD_ERASE, CMD_WRITE, CMD_CHECKSUM, CMD_RESET,
+                   check_firmware)
 
 UG_SHA256 = "30e87e73e2b7e2e42dbbd5e032bb24d5492d8c2e309d1254f3506c260e2f8443"
 RBL_SHA256 = "0416d8592ea66fc49d1abbe0ab152e9dc1466ff2091e4b826279fda6a1e622ef"
@@ -75,6 +84,8 @@ def plan(image):
 
 
 async def install(session, image, do_reset):
+    firmware = session.firmware
+    start = firmware.staging_start
     data, sectors = plan(image)
     pieces = sum(len(s) for s in sectors)
     blocks = (len(data) + BLOCK - 1) // BLOCK
@@ -86,7 +97,7 @@ async def install(session, image, do_reset):
 
     async def erase(sector):
         """Erase one image sector; the flash driver must report success."""
-        rc = await session.run(lambda l: l.result(CMD_ERASE, OTA_START + sector * SECTOR))
+        rc = await session.run(lambda l: l.result(CMD_ERASE, start + sector * SECTOR))
         if rc != 0:
             raise InstallFailed(f"erase of sector {sector} returned {rc}")
 
@@ -94,9 +105,9 @@ async def install(session, image, do_reset):
         """Write one sector's pieces; with `check`, read the result of its last write."""
         for n, (off, piece) in enumerate(sectors[sector]):
             if check and n == len(sectors[sector]) - 1:
-                rc = await session.run(lambda l: l.result(CMD_WRITE, OTA_START + off, len(piece), piece))
+                rc = await session.run(lambda l: l.result(CMD_WRITE, start + off, len(piece), piece))
             else:
-                await session.run(lambda l: l.command(CMD_WRITE, OTA_START + off, len(piece), piece))
+                await session.run(lambda l: l.command(CMD_WRITE, start + off, len(piece), piece))
                 rc = 0
             if rc != 0:
                 raise InstallFailed(f"write at offset {off:#x} returned {rc}")
@@ -105,12 +116,20 @@ async def install(session, image, do_reset):
         """The offsets among `offs` of blocks whose sum differs from the image."""
         bad = []
         for off in offs:
-            got = await session.run(lambda l: l.result(CMD_CHECKSUM, OTA_START + off))
+            got = await session.run(lambda l: l.result(CMD_CHECKSUM, start + off))
             if got != sum(data[off:off + BLOCK]) & 0xFFFFFFFF:
                 bad.append(off)
         return bad
 
     await session.run(lambda l: l.reload())                 # make sure the standard stage 2 is in place
+
+    bad = await check_firmware(session)
+    checked = firmware.blocks_checked(FINGERPRINT_STEP)
+    if bad:
+        raise InstallFailed(f"the light does not run firmware {firmware.version}: {len(bad)} of {checked} sampled "
+                            "blocks of its program area differ from public dumps of that firmware. Nothing was erased.")
+    print(f"the light runs firmware {firmware.version}: all {checked} sampled blocks of the program area match "
+          "public dumps of that firmware", flush=True)
 
     for sector in range(len(sectors)):
         await erase(sector)
@@ -143,7 +162,7 @@ async def install(session, image, do_reset):
         await write(0, check=True)
         if await verify(header_blocks):
             raise InstallFailed("the header sector still differs after one rewrite")
-    magic = await session.run(lambda l: l.readmem(OTA_START, 1))
+    magic = await session.run(lambda l: l.readmem(start, 1))
     if magic != b"RBL\x00":
         raise InstallFailed(f"the staged image starts with {magic.hex()}, not the RBL magic")
     print(f"verified: all {(len(data) + BLOCK - 1) // BLOCK} blocks of {len(data)} bytes match; "
@@ -163,7 +182,13 @@ async def install(session, image, do_reset):
 
 async def run(args):
     image = extract_rbl(args.image)
-    session = Session(args.address)
+    firmware = firmwares.load(args.firmware)
+    if firmware.beta and not args.yes:
+        print("Writing the kickstart replaces the light's firmware for good. Type 'yes' to go on: ", end="", flush=True)
+        if input().strip().lower() != "yes":
+            print("nothing was changed")
+            return 1
+    session = Session(args.address, firmware)
     try:
         return await install(session, image, args.reset)
     except InstallFailed as exc:
@@ -179,7 +204,12 @@ def main():
     parser.add_argument("--image", required=True, type=Path, help="kickstart .ota.ug.bin file")
     parser.add_argument("--dry-run", action="store_true", help="check the image and print the plan only")
     parser.add_argument("--reset", action="store_true", help="reboot after a verified write")
+    parser.add_argument("--yes", action="store_true", help="do not ask for confirmation on a firmware that is a beta")
+    firmwares.add_argument(parser)
     args = parser.parse_args()
+    firmware = firmwares.load(args.firmware)
+    if firmware.beta and not args.yes:
+        print(firmware.notice, flush=True)
     if args.dry_run:
         image = extract_rbl(args.image)
         data, sectors = plan(image)

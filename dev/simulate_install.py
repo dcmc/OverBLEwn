@@ -8,9 +8,11 @@ memory, twice:
     once in the header sector;
   - with the link ending in the middle of several steps.
 
-In both runs the image must end up in the staging area byte for byte, with
-nothing outside it changed.  No device is contacted and no Bluetooth
-adapter is needed.
+The fake light's flash starts erased, except for a program area whose block
+sums are those of firmware 1.5.21, so that the installer's check of the
+firmware passes.  In both runs the image must end up in the staging area
+byte for byte, with nothing outside it changed.  No device is contacted
+and no Bluetooth adapter is needed.
 
 Run it from the tools directory:
 
@@ -25,10 +27,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 
 import bk_ble
+import firmwares
 import install_kickstart as installer
 
-OTA_START, SECTOR, BLOCK = installer.OTA_START, installer.SECTOR, installer.BLOCK
-
+OTA_START, SECTOR, BLOCK = firmwares.load(firmwares.DEFAULT).staging_start, installer.SECTOR, installer.BLOCK
 
 class FakeLight:
     """A light that answers commands from a bytearray, with a link that
@@ -36,6 +38,7 @@ class FakeLight:
 
     def __init__(self, flash, dropped, session):
         self.flash, self.dropped, self.session = flash, dropped, session
+        self.firmware = session.firmware
         self.writes = 0
 
     async def reload(self, stage2=None):
@@ -66,12 +69,11 @@ class FakeLight:
             return sum(self.flash[address:address + BLOCK]) & 0xFFFFFFFF
         return 0
 
-
 class FakeSession(bk_ble.Session):
     """A Session that connects to a FakeLight instead of a device."""
 
     def __init__(self, flash, dropped, link_ends_at):
-        super().__init__("fake", limit=0)                  # limit 0: a new connection for every step
+        super().__init__("fake", firmwares.load(firmwares.DEFAULT), limit=0)   # limit 0: a new connection for every step
         self.flash, self.dropped, self.link_ends_at = flash, dropped, set(link_ends_at)
         self.operations = 0
 
@@ -82,7 +84,6 @@ class FakeSession(bk_ble.Session):
         self.light = FakeLight(self.flash, self.dropped, self)
         self.connections += 1
 
-
 async def main():
     rng = random.Random(7)
     image = b"RBL\x00" + bytes(rng.getrandbits(8) for _ in range(397984 - 4))
@@ -91,6 +92,11 @@ async def main():
     passed = 0
     for name, link_ends_at in (("with dropped writes", set()), ("with the link ending mid-step", {5, 60, 400, 1500, 2100})):
         session = FakeSession(bytearray(b"\xff" * 0x200000), dropped, link_ends_at)
+        reference = session.firmware.reference                       # a program area with the firmware's block sums
+        for index, want in enumerate(reference["sums"]):             # bytes that add up to each block's sum
+            offset = reference["base"] + index * BLOCK
+            share, extra = divmod(want, BLOCK)
+            session.flash[offset:offset + BLOCK] = bytes([share + 1] * extra + [share] * (BLOCK - extra))
         rc = await installer.install(session, image, do_reset=False)
         data, _ = installer.plan(image)
         flash = session.flash
@@ -101,7 +107,6 @@ async def main():
         print(f"== {name}: image in place and nothing else changed: {ok}; {session.connections} connections")
     print(f"{passed}/2 simulations passed")
     return 0 if passed == 2 else 1
-
 
 if __name__ == "__main__":
     raise SystemExit(asyncio.run(main()))

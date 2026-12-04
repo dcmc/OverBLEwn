@@ -26,7 +26,8 @@ import asyncio
 import struct
 from pathlib import Path
 
-from bk_ble import InstallFailed, Session, STAGE2_MEMREAD
+import firmwares
+from bk_ble import InstallFailed, Session
 
 MEMREAD = 5                      # command 5 in the memory-read variant
 GPIO = 0x00802800
@@ -81,10 +82,12 @@ def describe(config, select, pwm):
                   f"T1..T4 {t}, prescaler {(ctrl >> 16) & 0xFF}")
 
 
-async def run(address, stage2_mem):
-    session = Session(address)
+async def run(address, firmware, stage2_mem):
+    session = Session(address, firmware)
     try:
-        await session.run(lambda l: l.reload(stage2_mem.read_bytes()))
+        if stage2_mem is None:
+            stage2_mem = firmware.stage("stage2_memread")
+        await session.run(lambda l: l.reload(stage2_mem))
         config = await block(session, GPIO, 0, 0x80)              # pins 0..31
         select = await block(session, GPIO, 0x80, 0x40)           # function select words
         pwm = await block(session, PWM, 0, 0xC0)                  # three groups
@@ -104,10 +107,11 @@ async def run(address, stage2_mem):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("address", help="Bluetooth address of the light")
-    parser.add_argument("--stage2", type=Path, default=STAGE2_MEMREAD,
-                        help="memory-read stage 2 image")
+    parser.add_argument("--stage2", type=Path, help="memory-read stage 2 image (default: the one built for --firmware)")
+    firmwares.add_argument(parser)
     args = parser.parse_args()
-    return asyncio.run(run(args.address, args.stage2))
+    return asyncio.run(run(args.address, firmwares.load(args.firmware),
+                           args.stage2.read_bytes() if args.stage2 else None))
 
 
 if __name__ == "__main__":

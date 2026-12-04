@@ -16,14 +16,15 @@ import asyncio
 from bleak import BleakClient
 from bleak.exc import BleakError
 
-from bk_ble import CMD_RESET, Light, NOTIFY_UUID, TEST_SECTOR
+import firmwares
+from bk_ble import CMD_RESET, Light, NOTIFY_UUID
 
 
-async def run(address):
+async def run(address, firmware):
     async with BleakClient(address, timeout=15) as client:
-        light = Light(client)
+        light = Light(client, firmware)
         await client.start_notify(NOTIFY_UUID, lambda _s, d: light.notifications.append(bytes(d)))
-        got = await light.readmem(TEST_SECTOR, 5)
+        got = await light.readmem(firmware.test_sector, 5)
         if got != b"\xff" * 20:
             print("the stub does not answer. If the light was power-cycled, run install_stub.py first.")
             return 2
@@ -44,7 +45,9 @@ async def run(address):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("address", help="Bluetooth address of the light")
-    return asyncio.run(run(parser.parse_args().address))
+    firmwares.add_argument(parser)
+    args = parser.parse_args()
+    return asyncio.run(run(args.address, firmwares.load(args.firmware)))
 
 
 if __name__ == "__main__":
