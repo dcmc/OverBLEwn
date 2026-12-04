@@ -1,0 +1,57 @@
+# Offline chain emulator
+
+These scripts run parts of a BK7231N firmware image in Unicorn to check
+the OverBLEwn chain before anything is sent to a light. They need a
+decrypted application image (see `docs/firmware-matrix-plan.md` for where
+images come from) and the packages in `dev/requirements.txt`.
+
+Run them from the repository root:
+
+```
+python dev/emulator/emulate-ble-ota-v2.py <app.bin>              # 25 checks
+python dev/emulator/emulate-ble-thumb-entry-v2.py <app.bin>      # 31 checks
+python dev/emulator/emulate-ble-heap-placement.py <app.bin>
+python dev/emulator/emulate-ble-allocation-chain.py <app.bin>
+```
+
+All four pass on the 1.5.21 application image. The 31-check run is the
+gate for every change to this folder.
+
+## What is tested
+
+Every script here is written for the 1.5.21 image. The addresses are
+constants at the top of `emulate-ble-ota-v2.py`.
+
+| Script | What it runs |
+| --- | --- |
+| `emulate-ble-ota-v2.py` | The real memory allocator, packet decoder and code gadget, driven by assembled payloads that are entered in ARM mode. 25 checks pass. |
+| `emulate-ble-thumb-entry-v2.py` | The same chain with the write value placed where the Bluetooth stack puts it, which makes every payload enter in Thumb mode. 31 checks pass. |
+| `emulate-ble-heap-placement.py`, `model-ble-heap-placement.py` | The real allocator against a written-down model of its rules, on five invented free lists. |
+| `emulate-ble-allocation-chain.py` | The real allocator and decoder in one memory image, on four invented free lists. Only a layout with the two receive blocks side by side redirects the callback. |
+
+The two chain scripts stop the emulator at the flash routines, the stock
+Bluetooth handler and the reset routine, and model those calls instead of
+running them.
+
+## What is not tested
+
+- The payloads in `payloads/` belong to an earlier design that entered
+  code through a gadget in the firmware. The tools in `tools/` use the
+  resident program in `tools/stub.S` instead, which was checked on the
+  two lights. The stub has no emulator check of its own yet.
+- The free lists are invented. Whether a light's two receive blocks sit
+  side by side is decided when the light starts.
+- Nothing here shows whether memory runs code on the chip, or how the
+  flash driver and the boot loader behave.
+
+## Payloads
+
+`payloads/` holds the assembled payloads the two chain scripts send, with
+their assembly sources. Two scripts rebuild them with `clang` and `nm`:
+
+```
+python dev/emulator/payloads/ota-v2-build.py         # ARM payloads
+python dev/emulator/payloads/ota-v2-thumb-build.py   # Thumb payloads
+```
+
+Rebuilding gives the same bytes as the `.bin` files in this folder.

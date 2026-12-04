@@ -24,11 +24,14 @@ A second public 1.5.32 full dump has an identical application-region byte
 sequence to the 1.5.32 image in the table. The two 1.5.40 application
 variants were tested separately.
 
-The 1.5.21 full-chain Thumb-entry emulator was rerun as a control and passed
-31/31 checks. Its addresses, allocator setup, flash calls and assembled
-payloads are specific to that build. The table establishes the same decoder
-overflow in the tested newer images. It does not establish a complete
-OverBLEwn installation on those versions.
+The 1.5.21 full-chain Thumb-entry emulator,
+[`emulate-ble-thumb-entry-v2.py`](../dev/emulator/emulate-ble-thumb-entry-v2.py),
+was rerun as a control and passed 31/31 checks. Its addresses, allocator
+setup, flash calls and assembled payloads are specific to that build. The
+table establishes the same decoder overflow in the tested newer images. It
+does not establish a complete OverBLEwn installation on those versions.
+The [firmware matrix plan](firmware-matrix-plan.md) tracks the work of
+porting the chain to those versions.
 
 The newer images also contain exact 16-byte entry matches for the 1.5.21
 allocator, GATT callback and indirect-call gadget. Disassembly of each GATT

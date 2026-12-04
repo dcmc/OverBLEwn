@@ -175,6 +175,7 @@ described in [docs/flash-layout.md](docs/flash-layout.md).
 | `examples/` | ESPHome configuration examples |
 | `dev/simulate_install.py` | an offline test of the image installer |
 | `dev/test_firmware_line.py` | an offline test of the packet decoder in other firmware versions |
+| `dev/emulator/` | the offline tests that run the real allocator, decoder and Bluetooth callback of a firmware image |
 | `dev/requirements.txt` | the packages the offline tests need |
 
 ## License
