@@ -1,0 +1,6 @@
+# Offline test environment for the scripts in dev/ (Python 3.12).
+# No Bluetooth adapter is needed for anything here.
+unicorn==2.1.4
+bk7231tools[cli]==2.1.2
+pycryptodome>=3.19
+capstone>=5.0

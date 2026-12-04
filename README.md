@@ -38,7 +38,9 @@ whole chain is in [docs/exploit.md](docs/exploit.md).
 Every fixed memory address in the tools belongs to the 1.5.21 firmware image. The same
 bug is present in later builds that were examined, but the tools have not
 been adapted to them. The [offline firmware-line test](docs/firmware-line-testing.md)
-records the tested versions and the limits of the emulator result.
+records the tested versions and the limits of the emulator result. The
+[firmware matrix plan](docs/firmware-matrix-plan.md) tracks the work of
+testing the full chain against public firmware images.
 
 ## Tuya T1 / BK7238 lights
 
@@ -163,6 +165,8 @@ described in [docs/flash-layout.md](docs/flash-layout.md).
 | --- | --- |
 | `docs/exploit.md` | how the exploit works, what it affects, and how to fix it |
 | `docs/flash-layout.md` | the flash map, the settings stores, and the pin registers |
+| `docs/firmware-line-testing.md` | decoder test results for later firmware versions |
+| `docs/firmware-matrix-plan.md` | the plan for testing the chain against public firmware images |
 | `tools/stub.S` | the program that runs inside the light |
 | `tools/build_stub.py` | assembles `stub.S` into the images the tools send |
 | `tools/bk_ble.py` | shared code: the Bluetooth link, commands, and connections |
@@ -170,6 +174,8 @@ described in [docs/flash-layout.md](docs/flash-layout.md).
 | `tools/README.md` | notes on each tool |
 | `examples/` | ESPHome configuration examples |
 | `dev/simulate_install.py` | an offline test of the image installer |
+| `dev/test_firmware_line.py` | an offline test of the packet decoder in other firmware versions |
+| `dev/requirements.txt` | the packages the offline tests need |
 
 ## License
 
