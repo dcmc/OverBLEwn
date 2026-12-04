@@ -1,5 +1,7 @@
 # OverBLEwn
 
+<img src="docs/overblewn-logo-v2.png" alt="OverBLEwn" width="128">
+
 OverBLEwn installs new firmware on a Tuya light over Bluetooth, with no
 serial cable and no opening the case. It was written for lights on the
 Beken BK7231N chip running Tuya firmware 1.5.21.
