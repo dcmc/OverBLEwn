@@ -22,7 +22,14 @@ payload bytes.
 
 A second public 1.5.32 full dump has an identical application-region byte
 sequence to the 1.5.32 image in the table. The two 1.5.40 application
-variants were tested separately.
+variants were tested separately. They are one build: a sixth 1.5.40 dump
+holds the same application bytes as the other five, but no container
+header for them, so the tools that extract by that header did not find
+the application in it. The application extracted from it by a pattern
+search instead is the same as the table's image for its first 970,557
+bytes; the two differ only after that. Every address that
+`dev/locate.py` finds in it is the address it finds in the table's image.
+The six dumps are treated as one firmware.
 
 The 1.5.21 full-chain Thumb-entry emulator,
 [`emulate-ble-thumb-entry-v2.py`](../dev/emulator/emulate-ble-thumb-entry-v2.py),

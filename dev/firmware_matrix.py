@@ -41,8 +41,8 @@ def chain_cell(version):
     if not path.exists():
         return "not emulated"
     record = json.loads(path.read_text())
-    return f"{record['emulator_checks']} checks passed; not run on a light" if version != "1.5.21" \
-        else f"{record['emulator_checks']} checks passed; run on two lights"
+    shown = {"device-proven": "run on two lights", "beta": "offered by the tools as a beta; not run on a light"}
+    return f"{record['emulator_checks']} checks passed; {shown.get(record['status'], 'not run on a light')}"
 
 
 def main():
@@ -93,7 +93,8 @@ def main():
         "(`dev/emulator/test_resident_stub.py`). Its result is in the last",
         "column of the table below and in `dev/profiles/`. In that check the",
         "flash routines and the reboot routine are stopped at their entry and",
-        "modelled, not run.",
+        "modelled, not run. The same check compares their code with the code",
+        "of 1.5.21, where they ran on lights, and finds it the same.",
         "",
         "## The light line",
         "",
@@ -118,13 +119,15 @@ def main():
         "",
         "- The Tuya OTA images for versions 1.5.29 and 1.6.3. They have no public",
         "  dump and are not in this count.",
-        "- The 38 dumps with no application container. One was examined: its",
-        "  application partition holds no container header where the others do.",
-        "  The reason for the others was not established.",
+        "- The 38 dumps with no application container. One, a 1.5.40 dump,",
+        "  was examined: it holds the application bytes of the other 1.5.40",
+        "  dumps, but no header in front of the staging area for them. The",
+        "  reason for the others was not established.",
         "- The Tuya firmware versions before 1.5.21. They are out of scope, so",
         "  their images are catalogued and decoder-tested but nothing more.",
         "- Whether the resident program works on a light for any version other",
-        "  than 1.5.21. For 1.5.32, 1.5.40 and 1.6.0 it is emulated only.",
+        "  than 1.5.21. The tools offer 1.5.40 as a beta; for 1.5.32 and 1.6.0",
+        "  it is emulated only.",
         "- Whether the memory at the callback slot runs code on the chip for",
         "  1.5.40 and 1.6.0, where the slot is at a different address than in",
         "  1.5.21.",

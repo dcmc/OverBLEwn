@@ -4,8 +4,7 @@ OverBLEwn was proven on two lights running Tuya firmware 1.5.21. This plan
 tests the chain against the public BK7231N firmware images, offline, and
 makes the tools select the right procedure for the firmware a light runs.
 
-The starting point is the tag `v1.5.21-proven`. The work is on the
-`firmware-matrix` branch.
+The starting point is the tag `v1.5.21-proven`.
 
 ## What "confirmed working" means
 
@@ -19,9 +18,11 @@ which level a firmware has reached.
 | Decoder overflow | The overflow is reproduced by running that image's real packet decoder |
 | Addresses found | Every address the chain uses is located in the image by a repeatable search, and checked by running it |
 | Chain emulated | A stub built for that image's addresses passes the same checks as the 1.5.21 chain |
+| Beta | Chain emulated, and the tools accept the firmware, labelled as a beta. Nothing of the chain has been run on a light with it |
 | Device-proven | The full chain was run on a light running that firmware |
 
-Only firmware 1.5.21 is device-proven.
+Only firmware 1.5.21 is device-proven. Firmware 1.5.40 is a beta, by
+the owner's decision.
 
 ## What the emulator cannot show
 
@@ -32,12 +33,16 @@ Four things need a light running the firmware:
 - whether that firmware's boot loader installs a staged image;
 - how the real flash driver behaves.
 
-A firmware that reaches "chain emulated" is not yet supported for
-installation. It needs one device test first.
+A firmware that reaches "chain emulated" is not yet offered by the
+tools. The owner decides whether it is offered as a beta. One run on a
+light then shows whether it works there.
 
 The emulator check stops at the entry of the flash routines and of the
 reboot routine and models them. So it shows that the program calls the
 addresses that were found for a firmware; it does not run those routines.
+For 1.5.32, 1.5.40 and 1.6.0, `dev/same_code.py` shows that these
+routines are the same code as in 1.5.21, where they ran on lights. The
+decoder and the stock callback are the same code too.
 
 ## Phases
 
@@ -65,6 +70,8 @@ Status: the public dumps are catalogued in
 [firmware-matrix.md](firmware-matrix.md): 528 of 578 decrypt to 188
 distinct application images. Open: 38 dumps hold a boot loader but no
 application container, and the cause is known for one of them only. The
+one examined, a 1.5.40 dump, holds the same application bytes as the
+other 1.5.40 dumps but no header for them. The
 Tuya OTA images for 1.5.29 and 1.6.3 are in `access/ota/` and have not
 been decoded yet.
 
@@ -86,24 +93,40 @@ Every unique image is catalogued and given the decoder test. The chain is
 emulated for the light line only: the firmware family
 `oem_bk7231n_light_ty` with firmware key `key8u54q9dtru5jw`.
 
-Status: the resident program passes 25 of 25 checks against 1.5.21,
-1.5.32, 1.5.40 and 1.6.0. The addresses and the result of each are in
-`dev/profiles/`. The program has run on lights only for 1.5.21. Versions
-before 1.5.21 are out of scope.
+Status: the resident program passes 34 of 34 checks against 1.5.21,
+1.5.32, 1.5.40 and 1.6.0. The checks also show, for each image, that
+the firmware keeps the same record after the callback slot as 1.5.21,
+that the flash and reboot routines are the same code as in 1.5.21, and
+that the image's own allocator places the two receive blocks side by
+side, after which the overflow write of the tools reaches the callback
+slot. The tools themselves, run in the emulator against an image, pass
+9 of 9 checks on 1.5.21 and 1.5.40. The addresses and the result of each
+are in `dev/profiles/`. The program has run on lights only for 1.5.21.
+Versions before 1.5.21 are out of scope.
 
-### 4. The tools identify the light, then use that firmware's procedure
+### 4. The tools use the procedure of the firmware the user names
 
 - Each image that passes the chain emulation gets a profile: its
-  addresses, flash layout, reference hashes and its own stub images.
-- A new read-only `identify.py` asks the stock firmware for its product
-  key and firmware version, and selects the profile or makes the tools
-  refuse.
-- `install_stub.py`, `compare_flash.py` and `install_kickstart.py` take
-  their addresses from the selected profile.
-- `install_kickstart.py` refuses unless `compare_flash.py` has matched the
-  light against the profile's reference dump first.
+  addresses, flash layout, the checksums of its stub images and the
+  block sums of public dumps of its program area.
+- The user names the firmware with `--firmware`, and every tool takes its
+  addresses and images from that firmware's profile.
+- Once the program is installed, the tools compare sums of 25 blocks of
+  the light's program area with the reference sums. `install_stub.py`,
+  `flash_test.py` and `install_kickstart.py` stop when they differ, so
+  nothing is written to a light that is not on the firmware named.
+- `compare_flash.py` compares every block of the program area with the
+  reference when no reference file is given.
+- On a firmware that is a beta, `install_kickstart.py` asks for a typed
+  confirmation before it erases anything.
 
-Status: not started.
+Status: done for 1.5.40, which the tools offer as a beta.
+
+One thing planned here did not work: a read-only step that asks the
+stock firmware for its version before the first write. The reply to a
+device information request carries only the major and minor version
+digits, and the advertisement carries only the protocol version, so the
+tools cannot tell 1.5.21 from 1.5.40 before the first write.
 
 ## The private folder
 
@@ -128,6 +151,8 @@ test results. Only hashes, version numbers and addresses leave it.
 | --- | --- |
 | Which firmware gets the chain emulation | The light line only. Other families get the decoder test. |
 | Are emulator-confirmed profiles exposed in the tools | Yes, labelled as such, with the flash comparison enforced |
+| Which firmware is offered as a beta | 1.5.40, by the owner's decision. 1.5.32 and 1.6.0 pass the same checks and are not offered |
+| How a firmware is recognised before the first write | It is not. The user names it with `--firmware`; the tools check it once the program is installed |
 | Are the OTA images for 1.5.29 and 1.6.3 decoded | Yes, when the census reaches them. They are in the light line and have no public dump |
 | Where the private material is kept | In `access/` inside this repository, ignored by Git |
 | Firmware versions before 1.5.21 | Out of scope |
