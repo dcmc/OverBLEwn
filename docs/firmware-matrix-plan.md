@@ -57,7 +57,12 @@ Status: done.
   once.
 - Record every dump that cannot be decrypted on a short list.
 
-Status: in progress.
+Status: the public dumps are catalogued in
+[firmware-matrix.md](firmware-matrix.md): 528 of 578 decrypt to 188
+distinct application images. Open: 38 dumps hold a boot loader but no
+application container, and the cause is known for one of them only. The
+Tuya OTA images for 1.5.29 and 1.6.3 are in `access/ota/` and have not
+been decoded yet.
 
 ### 2. One test harness driven by firmware profiles
 
