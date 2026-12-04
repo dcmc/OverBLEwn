@@ -48,7 +48,7 @@ def find_decoder(image):
 
 def run_case(image, decoder, count):
     uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
-    uc.mem_map(ROM, 0xF0000)
+    uc.mem_map(ROM, (len(image) + 0xFFF) & ~0xFFF)     # the whole image, whatever its size
     uc.mem_write(ROM, image)
     uc.mem_map(RAM, 0x20000)
     uc.mem_map(STOP, 0x1000)

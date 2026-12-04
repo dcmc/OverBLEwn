@@ -1,6 +1,9 @@
 # Offline test environment for the scripts in dev/ (Python 3.12).
-# No Bluetooth adapter is needed for anything here.
-unicorn==2.1.4
+# The tests use the tools' own packages and build the same packets, so
+# they need tools/requirements.txt as well. No Bluetooth adapter is
+# needed for anything here.
+-r ../tools/requirements.txt
+# The census calls inside bk7231tools, so it needs the version it was written for.
 bk7231tools[cli]==2.1.2
-pycryptodome>=3.19
+unicorn==2.1.4
 capstone>=5.0
