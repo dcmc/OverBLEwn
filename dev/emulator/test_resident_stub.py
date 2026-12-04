@@ -255,6 +255,8 @@ def main():
             "evidence": ("run on two lights, and emulated" if args.profile == "1.5.21" else
                          "emulated only: not run on a light. The flash and reboot routines were found by "
                          "the shape of their code and were not run in the emulator"),
+            "note": ("The stage 1 image the tools ship reaches the reboot routine through a "
+                     "two-instruction trampoline at 0x44A89." if args.profile == "1.5.21" else ""),
         }, indent=1) + "\n")
     return 0 if all(results) else 1
 

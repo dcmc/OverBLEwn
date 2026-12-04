@@ -21,5 +21,6 @@
   "stage2": "1b07c45df2c9b419e07eaf418c83539b4fb31171a5ba302ba0d759f5b5b7da6c"
  },
  "emulator_checks": "25/25",
- "evidence": "run on two lights, and emulated"
+ "evidence": "run on two lights, and emulated",
+ "note": "The stage 1 image the tools ship reaches the reboot routine through a two-instruction trampoline at 0x44A89."
 }

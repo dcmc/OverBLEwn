@@ -12,9 +12,10 @@ python dev/emulator/emulate-ble-ota-v2.py <app.bin>              # 25 checks
 python dev/emulator/emulate-ble-thumb-entry-v2.py <app.bin>      # 31 checks
 python dev/emulator/emulate-ble-heap-placement.py <app.bin>
 python dev/emulator/emulate-ble-allocation-chain.py <app.bin>
+python dev/emulator/test_resident_stub.py <app.bin> --profile 1.5.32
 ```
 
-All four pass on the 1.5.21 application image. The 31-check run is the
+All five pass on the 1.5.21 application image. The 31-check run is the
 gate for every change to this folder.
 
 ## What is tested

@@ -21,5 +21,6 @@
   "stage2": "34653c5ed43b23e054f82dbb2ee99c9be2fcba1f8b76c68a6923aeded323ddf4"
  },
  "emulator_checks": "25/25",
- "evidence": "emulated only: not run on a light. The flash and reboot routines were found by the shape of their code and were not run in the emulator"
+ "evidence": "emulated only: not run on a light. The flash and reboot routines were found by the shape of their code and were not run in the emulator",
+ "note": ""
 }
