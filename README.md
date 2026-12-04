@@ -37,7 +37,8 @@ whole chain is in [docs/exploit.md](docs/exploit.md).
 
 Every fixed memory address in the tools belongs to the 1.5.21 firmware image. The same
 bug is present in later builds that were examined, but the tools have not
-been adapted to them.
+been adapted to them. The [offline firmware-line test](docs/firmware-line-testing.md)
+records the tested versions and the limits of the emulator result.
 
 ## Tuya T1 / BK7238 lights
 
