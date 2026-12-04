@@ -1,11 +1,21 @@
 # Tools
 
 Every script takes the Bluetooth address of the light as its first
-argument. Install the packages first:
+argument and the firmware the light runs as `--firmware VERSION`. The
+default is 1.5.21, which has been run on lights. 1.5.40 is a beta: it has
+passed the offline checks and has not been run on a light. Install the
+packages first:
 
 ```
 pip install -r requirements.txt
 ```
+
+The tools cannot read a light's firmware version before the first write,
+because that write uses an address that differs between firmwares. Name
+the firmware the light really runs. Once the program is installed, the
+tools read sums of blocks of the light's program area and compare them
+with public flash dumps of that firmware; `install_stub.py`,
+`flash_test.py` and `install_kickstart.py` stop when they differ.
 
 `bleak` is needed for every tool. `bk7231tools` and `pycryptodome` are
 needed by `read_config.py` only.
@@ -19,9 +29,9 @@ repeat the step they were on. Every step is safe to repeat.
 | Script | Purpose |
 | --- | --- |
 | `scan.py` | List nearby devices that advertise Tuya's Bluetooth service |
-| `install_stub.py` | Put the resident program in the light's memory |
-| `flash_test.py` | Erase, write and read back eight bytes in the staging area |
-| `compare_flash.py` | Compare the light's flash with a reference file, block by block |
+| `install_stub.py` | Put the resident program in the light's memory, then check that the light runs the firmware named |
+| `flash_test.py` | Check the firmware, then erase, write and read back eight bytes in the staging area |
+| `compare_flash.py` | Compare the light's program area with public dumps of its firmware, or with a reference file, block by block |
 | `read_config.py` | Read the settings stores and print the wiring record and firmware version |
 | `read_pins.py` | Read which pins the running firmware drives |
 | `dump_flash.py` | Copy a flash range to a file |
@@ -31,11 +41,15 @@ repeat the step they were on. Every step is safe to repeat.
 `install_stub.py` comes first after every power cycle. The program it
 installs lives in memory and is gone after the next power cycle.
 
+`flash_test.py` is the step that shows the chain works on a light. Run it
+before anything that stays on the flash.
+
 ## The resident program
 
 `stub.S` is the program that runs inside the light. It is assembled at the
-addresses it will occupy in the light, in two pieces that together are 212
-bytes. `build_stub.py` assembles it and writes three images:
+addresses it will occupy in the light, which differ from one firmware to
+the next. It has two pieces that together are 212 bytes. `build_stub.py`
+assembles it and writes three images:
 
 | File | Contents |
 | --- | --- |
@@ -43,14 +57,22 @@ bytes. `build_stub.py` assembles it and writes three images:
 | `stub-stage2.bin` | stage 2: the flash and reset commands |
 | `stub-stage2-mem.bin` | a variant of stage 2 in which the checksum command copies memory instead; `read_pins.py` uses it and puts the standard one back afterwards |
 
+The three images for firmware 1.5.40 are in `stubs/1.5.40/`, under the
+same names. The tools load the images of the firmware named with
+`--firmware` and check them against the checksums in that firmware's
+profile in `dev/profiles/`.
+
 Rebuilding needs `clang` with the `armv5te-none-eabi` target and `nm`. The
-images in this directory came from this source. Rebuilding gives the same
-bytes.
+images came from this source. Rebuilding gives the same bytes.
 
 ```
-python build_stub.py --memread
-sha256sum stub-stage*.bin
+python build_stub.py --memread                   # the images of 1.5.21, in this directory
+python build_stub.py --firmware 1.5.40           # the images of another firmware, in stubs/<version>/
+sha256sum stub-stage*.bin stubs/*/*.bin
 ```
+
+A tool refuses to run when an image does not match the checksum recorded
+for its firmware, which was made when the image passed the emulator check.
 
 SHA-256 of the images in this directory:
 
@@ -76,8 +98,10 @@ about 55 bytes a second.
 
 `install_kickstart.py` accepts only the release file it was tested with
 and checks its SHA-256. `--dry-run` checks the image and prints the plan
-without contacting the light. The run stops before the restart unless you
-pass `--reset`.
+without contacting the light. Before it erases anything it checks that
+the light runs the firmware named. For a firmware that is a beta it then
+asks for a typed `yes`, unless `--yes` is given. The run stops before the
+restart unless you pass `--reset`.
 
 After the image is written it is in the staging area for good. The boot
 loader installs it at the next start, whether or not the light was
