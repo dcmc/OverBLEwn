@@ -1,0 +1,56 @@
+# ESPHome configuration for an RGB flood light on a Tuya CBU module
+# (Beken BK7231N) after the kickstart is installed.
+#
+# The pins come from the light's own wiring record, read with
+# tools/read_config.py.  This example matches the two lights the tools were
+# tested on: red on P26, green on P6, blue on P24, PWM at 2000 Hz.
+# Build for your own light only after reading its record.
+
+substitutions:
+  name: floodlight
+  friendly_name: Floodlight
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+bk72xx:
+  board: generic-bk7231n-qfn32-tuya
+
+logger:
+api:
+ota:
+  - platform: esphome
+web_server:
+captive_portal:
+mdns:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: ${friendly_name}
+    password: "change-this-password"
+
+output:
+  - platform: libretiny_pwm
+    id: out_red
+    pin: P26
+    frequency: 2000 Hz
+  - platform: libretiny_pwm
+    id: out_green
+    pin: P6
+    frequency: 2000 Hz
+  - platform: libretiny_pwm
+    id: out_blue
+    pin: P24
+    frequency: 2000 Hz
+
+light:
+  - platform: rgb
+    name: Light
+    id: floodlight_rgb
+    red: out_red
+    green: out_green
+    blue: out_blue
+    restore_mode: RESTORE_DEFAULT_OFF
