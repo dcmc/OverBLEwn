@@ -11,17 +11,18 @@ that runs inside the light. How it works is in
 ## Before anything else
 
 - **Most of `tools/` talks to a real light.** Every script there except
-  `build_stub.py` works over Bluetooth. The install tools replace the
-  light's firmware for good: restoring the original firmware needs a
-  serial connection to the chip.
+  `build_stub.py` and `firmwares.py` works over Bluetooth. The install
+  tools replace the light's firmware for good: restoring the original
+  firmware needs a serial connection to the chip.
 - **Work offline unless the user asks for a live run.** Run a script in
   `tools/` against a light only when the user asks for it, and only
   against a light they have named.
-- **Only firmware 1.5.21 has been run on lights.** The tools carry the
-  addresses of that firmware alone. Versions 1.5.32, 1.5.40 and 1.6.0
-  pass in the emulator only. Do not add a version to the install tools
-  on the strength of the emulator. That takes a run on a light and the
-  owner's decision.
+- **Only firmware 1.5.21 has been run on lights.** 1.5.40 is offered as
+  a beta, by the owner's decision: it passes the emulator checks and has
+  not been run on a light. 1.5.32 and 1.6.0 pass in the emulator only
+  and are not offered. A firmware is offered by adding it to `versions()`
+  in `tools/firmwares.py`. Do not add one without the owner's decision.
+  A run on a light is what moves a firmware from beta to proven.
 - **`install_kickstart.py` is the point of no return.** Once it has
   written the image's first sector, the boot loader installs the image
   the next time the light starts.
@@ -66,9 +67,9 @@ Any other way of making the same environment works as well.
 
 | Path | Contents |
 | --- | --- |
-| `tools/` | the programs that talk to a light, and `stub.S`, the program that runs inside it. `tools/README.md` describes each script |
+| `tools/` | the programs that talk to a light, and `stub.S`, the program that runs inside it, with its images for 1.5.21 and in `stubs/`. `tools/README.md` describes each script |
 | `docs/` | how the exploit works, the flash layout, and the plan and results of testing other firmware versions |
-| `dev/` | offline tests and the tools that support them; nothing here contacts a light |
+| `dev/` | offline tests and the tools that support them; nothing here contacts a light. `dev/profiles/` holds what the tools need for each firmware version |
 | `examples/` | ESPHome configuration examples |
 
 The record of what has and has not been shown for each firmware version
@@ -77,17 +78,26 @@ is in [docs/firmware-matrix-plan.md](docs/firmware-matrix-plan.md).
 ## Offline tests
 
 Run these from the repository root, with the path of a decrypted
-application image. The results below are for the 1.5.21 image.
+application image. The results below are for the 1.5.21 image. The two
+marked with a version take any image whose firmware has a profile, with
+`--profile <version>`.
 
 | Command | Result when all is well |
 | --- | --- |
 | `python dev/emulator/emulate-ble-thumb-entry-v2.py <app.bin>` | 31 of 31 checks pass |
 | `python dev/emulator/emulate-ble-ota-v2.py <app.bin>` | 25 of 25 checks pass |
-| `python dev/emulator/test_resident_stub.py <app.bin>` | 25 of 25 checks pass |
+| `python dev/emulator/test_resident_stub.py <app.bin>` (version) | 34 of 34 checks pass |
+| `python dev/emulator/test_tools.py <app.bin>` (version) | 9 of 9 checks pass |
 | `python dev/emulator/emulate-ble-heap-placement.py <app.bin>` | every comparison passes |
 | `python dev/emulator/emulate-ble-allocation-chain.py <app.bin>` | one line per free-list layout, four in all |
 | `python dev/test_firmware_line.py <app.bin>` | 0, 1 and 44 bytes changed |
 | `python dev/simulate_install.py`, run from `tools/` | 2 of 2 simulations pass |
+
+`dev/same_code.py <1.5.21 app.bin> <other app.bin>` compares the code
+of two images. For 1.5.32, 1.5.40 and 1.6.0 it reports the flash
+routines, the decoder and the stock callback as the same code as in
+1.5.21. The reboot routine is the same except for one number in a
+function three calls down.
 
 `dev/emulator/README.md` explains what each test runs and what it
 leaves out.
@@ -96,10 +106,14 @@ leaves out.
 
 - **After any change in `dev/emulator/`:** the 31-check test still
   passes on the 1.5.21 image.
+- **After any change in `tools/`:** `test_tools.py` passes on the 1.5.21
+  and the 1.5.40 images, and the installer simulation passes.
 - **After any change to `tools/stub.S` or `tools/build_stub.py`:**
   rebuilding gives the three SHA-256 values listed in `tools/README.md`.
   Rebuild with `python build_stub.py --memread` from `tools/`. It needs
-  `clang` with the ARMv5 target and `nm`.
+  `clang` with the ARMv5 target and `nm`. The images for 1.5.40 must
+  then still match the checksums in `dev/profiles/1.5.40.json`; rebuild
+  them with `--firmware 1.5.40`.
 - **After finding addresses in another firmware:** an address that
   `dev/locate.py` finds is a candidate until
   `test_resident_stub.py --profile <version>` passes with it. On the
@@ -113,7 +127,7 @@ Edit the script that makes these files, not the files.
 | --- | --- |
 | `docs/firmware-matrix.md` | `python dev/firmware_matrix.py` |
 | `dev/results/census.json` | `python dev/firmware_census.py`, with the dumps in `access/flashdumps/` |
-| `dev/profiles/<version>.json` | `test_resident_stub.py --record dev/profiles/<version>.json` |
+| `dev/profiles/<version>.json` | `test_resident_stub.py --profile <version> --record dev/profiles/<version>.json --dump <a public dump of that firmware>` |
 
 The census also writes the decrypted images to `access/extracted/`.
 No script downloads the dumps; they were placed in `access/flashdumps/`
