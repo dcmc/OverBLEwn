@@ -63,13 +63,38 @@
  *       bytes goes to marker[4:8].
  * Command frames are never forwarded: they are not valid frames, and the
  * stock decoder's known overflow on short headers must not be fed them.
+ *
+ * The addresses below belong to firmware 1.5.21. build_stub.py passes the
+ * addresses of another firmware version as these names on the command
+ * line; without them these values are used.
  */
+#ifndef SLOT        /* the GATT callback slot in static RAM */
+#define SLOT        0x3F9284
+#endif
+#ifndef STATEPTR    /* the variable holding the receive state object */
+#define STATEPTR    0x405E2C
+#endif
+#ifndef PPTR        /* the variable holding the packet buffer */
+#define PPTR        0x405E28
+#endif
+#ifndef STOCK       /* the stock Bluetooth callback, entered in Thumb mode */
+#define STOCK       0x82EE5
+#endif
+#ifndef RESET       /* the stock software reset, entered in Thumb mode */
+#define RESET       0x44A89
+#endif
+#ifndef MARK        /* the reply marker source */
+#define MARK        0x405E10
+#endif
+#ifndef READ        /* the raw flash read routine, entered in Thumb mode */
+#define READ        0x9BD65
+#endif
 
 /* ---------------- stage 1 ---------------------------------------------- */
-.org 0x3F9284
-    .word   0x3F9289                  /* the slot: Thumb entry at 0x3F9288 */
+.org SLOT
+    .word   SLOT + 5                  /* the slot: Thumb entry four bytes in */
 
-.org 0x3F9288
+.org SLOT + 4
 _start:
     push    {r4, r5, r6, r7, lr}
     adds    r7, r0, #0                 /* keep the event */
@@ -105,18 +130,18 @@ _start:
     blx     r5                         /* the stock decoder copies this write */
     pop     {r4, r5, r6, r7, pc}
     .align  2
-.L1STATEPTR: .word   0x405E2C
-.L1PPTR:     .word   0x405E28
+.L1STATEPTR: .word   STATEPTR
+.L1PPTR:     .word   PPTR
 .L1STAGE:    .word   0x000700
-.L1MAIN:     .word   0x3F92F1          /* stage 2, Thumb */
-.L1TARGET:   .word   0x003F92E8
-.L1STOCK:    .word   0x0082EE5
-.L1RESET:    .word   0x0044A89      /* stock software reset, Thumb */
+.L1MAIN:     .word   SLOT + 0x6D      /* stage 2, Thumb */
+.L1TARGET:   .word   SLOT + 0x64
+.L1STOCK:    .word   STOCK
+.L1RESET:    .word   RESET         /* stock software reset, Thumb */
             .global _stage1_end
 _stage1_end:
 
 /* ---------------- stage 2 ---------------------------------------------- */
-.org 0x3F92F0
+.org SLOT + 0x6C
 .Lmain:                                 /* r5 = P + 0x700 (from stage 1), r7 = event */
     ldr     r4, [r7, #0x10]
     adds    r4, #1
@@ -210,8 +235,8 @@ _stage1_end:
     pop     {r4, r5, r6, r7, pc}
 
     .align  2
-.LMARK:      .word   0x00405E10
-.LREAD:      .word   0x009BD65
-.LSTOCK:     .word   0x0082EE5
+.LMARK:      .word   MARK
+.LREAD:      .word   READ
+.LSTOCK:     .word   STOCK
             .global _stage2_end
 _stage2_end:

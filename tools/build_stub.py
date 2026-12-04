@@ -21,15 +21,26 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-STAGE1, STAGE2, LIMIT = 0x3F9284, 0x3F92F0, 0x3F9378
+SLOT = 0x3F9284                      # the callback slot of firmware 1.5.21
+STAGE1, STAGE2, LIMIT = SLOT, SLOT + 0x6C, SLOT + 0xF4
+FLAG = SLOT + 0x60                    # a byte the firmware uses, between the two stages
+ADDRESS_NAMES = ("SLOT", "STATEPTR", "PPTR", "STOCK", "RESET", "MARK", "READ")
 
 
-def build(source, memread):
+def build(source, memread, addresses=None):
+    """Assemble `source` and cut out the stage images.
+
+    `addresses` maps the names at the top of stub.S to the addresses of
+    another firmware version. Without it the 1.5.21 addresses are used.
+    """
+    slot = (addresses or {}).get("SLOT", SLOT)
     with tempfile.TemporaryDirectory() as tmp:
         obj = Path(tmp) / "stub.o"
         cmd = ["clang", "--target=armv5te-none-eabi", "-c", str(source), "-o", str(obj)]
         if memread:
             cmd.insert(-2, "-DMEMREAD")
+        for name, value in (addresses or {}).items():
+            cmd.insert(-2, f"-D{name}={value:#x}")
         subprocess.run(cmd, check=True)
         data = obj.read_bytes()
         syms = {}
@@ -49,10 +60,10 @@ def build(source, memread):
             if data[stroff + name:stroff + name + 16].split(b"\0")[0] == b".text" and typ != 8:
                 fileoff = foff
         assert fileoff is not None, "no .text section"
-        s1 = data[fileoff + STAGE1:fileoff + syms["_stage1_end"]]
-        s2 = data[fileoff + STAGE2:fileoff + syms["_stage2_end"]]
-        assert STAGE1 + len(s1) - 1 < 0x3F92E4, "stage 1 reaches the flag byte"
-        assert STAGE2 + len(s2) - 1 < LIMIT, "stage 2 reaches the connection handle"
+        s1 = data[fileoff + slot:fileoff + syms["_stage1_end"]]
+        s2 = data[fileoff + slot + 0x6C:fileoff + syms["_stage2_end"]]
+        assert slot + len(s1) - 1 < slot + 0x60, "stage 1 reaches the flag byte"
+        assert slot + 0x6C + len(s2) - 1 < slot + 0xF4, "stage 2 reaches the connection handle"
         return s1, s2
 
 
