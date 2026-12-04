@@ -99,6 +99,22 @@ class Image:
                 return ROM + offset
         raise LookupError(f"no function entry before {address:#x}")
 
+    def starts(self):
+        """Every address that a direct call targets, in order."""
+        if getattr(self, "_starts", None) is None:
+            self._starts = sorted({target for _, target in self.calls})
+        return self._starts
+
+    def limit(self, start):
+        """Where the function that starts at `start` may run to: the start
+        of the next function that a direct call targets.
+
+        A function reached only through a pointer is counted as part of
+        the function before it.
+        """
+        index = bisect_right(self.starts(), start & ~1)
+        return self.starts()[index] if index < len(self.starts()) else self.end
+
     def callees(self, start):
         """Functions called directly from the function that starts at `start`.
 
@@ -107,9 +123,7 @@ class Image:
         pointer still has its own callees.
         """
         start &= ~1
-        if getattr(self, "_starts", None) is None:
-            self._starts = sorted({target for _, target in self.calls})
-        index = bisect_right(self._starts, start)
+        index = bisect_right(self.starts(), start)
         end = self._starts[index] if index < len(self._starts) else self.end
         return sorted({target for site, target in self.calls if start <= site < end})
 
