@@ -29,17 +29,25 @@ constants at the top of `emulate-ble-ota-v2.py`.
 | `emulate-ble-thumb-entry-v2.py` | The same chain with the write value placed where the Bluetooth stack puts it, which makes every payload enter in Thumb mode. 31 checks pass. |
 | `emulate-ble-heap-placement.py`, `model-ble-heap-placement.py` | The real allocator against a written-down model of its rules, on five invented free lists. |
 | `emulate-ble-allocation-chain.py` | The real allocator and decoder in one memory image, on four invented free lists. Only a layout with the two receive blocks side by side redirects the callback. |
+| `test_resident_stub.py` | The resident program the tools install (`tools/stub.S`), sent through an image's real Bluetooth access callback and decoder. 25 checks. |
 
 The two chain scripts stop the emulator at the flash routines, the stock
 Bluetooth handler and the reset routine, and model those calls instead of
-running them.
+running them. `test_resident_stub.py` does the same, and also stops at
+the stock callback: it runs the image's decoder in the callback's place.
 
 ## What is not tested
 
 - The payloads in `payloads/` belong to an earlier design that entered
   code through a gadget in the firmware. The tools in `tools/` use the
-  resident program in `tools/stub.S` instead, which was checked on the
-  two lights. The stub has no emulator check of its own yet.
+  resident program in `tools/stub.S` instead. That program is checked by
+  `test_resident_stub.py`: against 1.5.21 with the stage images the tools
+  ship, and against 1.5.32, 1.5.40 and 1.6.0 with stage images assembled
+  for the addresses found in each (`dev/locate.py`). It has run on lights
+  only for 1.5.21.
+- For the three later versions, the flash routines and the reboot routine
+  were found by the shape of their code. The check shows that the program
+  calls those addresses, not what the routines do.
 - The free lists are invented. Whether a light's two receive blocks sit
   side by side is decided when the light starts.
 - Nothing here shows whether memory runs code on the chip, or how the
