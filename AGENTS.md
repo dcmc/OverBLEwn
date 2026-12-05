@@ -21,10 +21,11 @@ that runs inside the light. How it works is in
 - **Firmware 1.5.21 has been run on two lights and 1.5.40 on one.** The
   full chain was run on a light with 1.5.40 on 2026-12-04, which moved it
   from beta to proven. The tags `v1.5.21-proven` and `v1.5.40-proven`
-  mark the commits where the tools recorded each as proven. 1.5.32 and 1.6.0 pass in the emulator only and are
-  not offered. A firmware is offered by adding it to `versions()` in
-  `tools/firmwares.py`, as a beta until the full chain has been run on a
-  light with it. Do not add one without the owner's decision.
+  mark the commits where the tools recorded each as proven. 1.5.32 and
+  1.6.0 pass in the emulator only and are not offered. A firmware is
+  offered by adding it to `versions()` in `tools/firmwares.py`, as a beta
+  until the full chain has been run on a light with it. Do not add one
+  without the owner's decision.
 - **`install_kickstart.py` is the point of no return.** Once it has
   written the image's first sector, the boot loader installs the image
   the next time the light starts.
