@@ -41,8 +41,12 @@ def chain_cell(version):
     if not path.exists():
         return "not emulated"
     record = json.loads(path.read_text())
-    shown = {"device-proven": "run on two lights", "beta": "offered by the tools as a beta; not run on a light"}
-    return f"{record['emulator_checks']} checks passed; {shown.get(record['status'], 'not run on a light')}"
+    shown = {"device-proven": {"1.5.21": "run on two lights", "1.5.40": "run on one light"},
+             "beta": "offered by the tools as a beta; not run on a light"}
+    where = shown.get(record["status"], "not run on a light")
+    if isinstance(where, dict):
+        where = where.get(version, "run on a light")
+    return f"{record['emulator_checks']} checks passed; {where}"
 
 
 def main():
@@ -126,8 +130,7 @@ def main():
         "- The Tuya firmware versions before 1.5.21. They are out of scope, so",
         "  their images are catalogued and decoder-tested but nothing more.",
         "- Whether the resident program works on a light for any version other",
-        "  than 1.5.21. The tools offer 1.5.40 as a beta; for 1.5.32 and 1.6.0",
-        "  it is emulated only.",
+        "  than 1.5.21 and 1.5.40. For 1.5.32 and 1.6.0 it is emulated only.",
         "- Whether the memory at the callback slot runs code on the chip for",
         "  1.5.40 and 1.6.0, where the slot is at a different address than in",
         "  1.5.21.",

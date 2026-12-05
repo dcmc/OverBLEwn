@@ -1,6 +1,6 @@
 {
  "version": "1.5.40",
- "status": "beta",
+ "status": "device-proven",
  "application_sha256": "a9bfdd38de0ebb201e99eda07643686f543b83fe0c3de054f950e6f92ad78222",
  "addresses": {
   "decoder": "0x000c1c08",
@@ -667,6 +667,6 @@
   ],
   "size": 970592
  },
- "evidence": "emulated only: not run on a light. The flash and reboot routines are the same code as in 1.5.21",
+ "evidence": "run on one light, and emulated",
  "note": ""
 }

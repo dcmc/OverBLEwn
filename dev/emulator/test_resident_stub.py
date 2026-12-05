@@ -94,8 +94,13 @@ SAME_CODE = {                      # routine: how many calls deep it is compared
     "decoder": (0, ("decoder",)),
 }
 STATUS = {                         # what has been shown for each firmware; a decision, not a test result
-    "1.5.21": "device-proven",
-    "1.5.40": "beta",
+    "1.5.21": "device-proven",    # two lights, 2026-12-03 and 2026-12-04
+    "1.5.40": "device-proven",    # one light, 2026-12-04
+}
+EVIDENCE = {                       # how far each firmware has been taken beyond the emulator
+    "1.5.21": "run on two lights, and emulated",
+    "1.5.40": "run on one light, and emulated",
+    None: "emulated only: not run on a light. The flash and reboot routines are the same code as in 1.5.21",
 }
 
 md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
@@ -497,8 +502,7 @@ def record_profile(args, profile, images, image, checks):
         "emulator_checks": checks,
         "flash": {"staging_start": f"{STAGING[0]:#x}", "staging_size": f"{STAGING[1]:#x}"},
         "program": {"base": PROGRAM_BASE, "block": BLOCK},
-        "evidence": ("run on two lights, and emulated" if args.profile == "1.5.21" else
-                     "emulated only: not run on a light. The flash and reboot routines are the same code as in 1.5.21"),
+        "evidence": EVIDENCE.get(args.profile, EVIDENCE[None]),
         "note": ("The stage 1 image the tools ship reaches the reboot routine through a "
                  "two-instruction trampoline at 0x44A89." if args.profile == "1.5.21" else ""),
     }
