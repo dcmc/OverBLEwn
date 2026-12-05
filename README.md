@@ -5,8 +5,7 @@
 OverBLEwn installs new firmware on a Tuya device over Bluetooth, with no
 serial cable and no opening the case. It was written for devices on the
 Beken BK7231N chip running Tuya firmware 1.5.21. Firmware 1.5.40 is
-supported as a beta: it passes the offline checks and has not been run on
-a device.
+supported as well: the whole chain has been run on a device on 1.5.40.
 
 It uses a bug in the device's Bluetooth software. The device accepts
 Bluetooth writes from any other device in range, and the code that reassembles
@@ -25,7 +24,8 @@ whole chain is in [docs/exploit.md](docs/exploit.md).
 ## What was tested
 
 - Devices: two RGB flood lights on a CBU module, Tuya firmware 1.5.21
-  (`oem_bk7231n_light_ty`, SDK 3.3.40).
+  (`oem_bk7231n_light_ty`, SDK 3.3.40). One of them was later flashed with
+  1.5.40, from a public dump, and the chain was run on it again.
 - Image: the official ESPHome kickstart for BK7231N
   (`kickstart-bk7231n-tuya-2026-10-06.ota.ug.bin`, LibreTiny release
   v26.10.06).
@@ -72,7 +72,7 @@ python reboot.py AA:BB:CC:DD:EE:FF                   # 7. restart; the device in
 
 These commands are for a device on firmware 1.5.21. For 1.5.40, add
 `--firmware 1.5.40` to each command and read
-[Firmware 1.5.40 (beta)](#firmware-1540-beta) below.
+[Firmware 1.5.40](#firmware-1540) below.
 
 What each step does:
 
@@ -112,12 +112,15 @@ network named `kickstart-bk7231n-tuya`. Connect to it, open
 [LibreTiny guide](https://docs.libretiny.eu/docs/flashing/esphome) to give
 the device your Wi-Fi settings and upload an ESPHome build.
 
-## Firmware 1.5.40 (beta)
+## Firmware 1.5.40
 
-The tools accept firmware 1.5.40 as a beta. Add `--firmware 1.5.40` to
-every command. The chain has never been run on a device that runs 1.5.40.
+The tools accept firmware 1.5.40. Add `--firmware 1.5.40` to every
+command. The whole chain was run on one device on 1.5.40, on 2026-12-04:
+the program ran, the firmware check matched all 631 blocks of the program
+area, the flash test passed, and the kickstart was written, verified and
+installed by the boot loader at a restart.
 
-What supports it is offline:
+What was shown offline, before that:
 
 - Against a public image of 1.5.40, the overflow, the program and the
   tools' own steps pass in the emulator: 34 checks on the program and 9
@@ -127,9 +130,10 @@ What supports it is offline:
 - The public dumps of 1.5.40 carry the same boot loader as 1.5.21, so a
   staged image is installed in the same way.
 
-What is not shown is what only a device can show: that code runs at the
-memory address the program uses in 1.5.40, which is not the one it uses
-in 1.5.21, and how the flash driver of a device on 1.5.40 behaves.
+On the device the first write needed one power cycle, as on 1.5.21. On
+the next start the program ran at the memory address it uses in 1.5.40,
+which is not the one it uses in 1.5.21, and the flash driver erased,
+wrote and read back in the staging area.
 
 ```
 python install_stub.py AA:BB:CC:DD:EE:FF --firmware 1.5.40   # 2. install; then the firmware check
@@ -149,11 +153,10 @@ python compare_flash.py AA:BB:CC:DD:EE:FF --firmware 1.5.40   # 4. optional: eve
   program runs on the device and the flash driver erases, writes and
   reads back in the staging area. Nothing it does stays on the flash.
 - **The other steps are the same as for 1.5.21**, each with
-  `--firmware 1.5.40`. `install_kickstart.py` asks you to type `yes`
-  before it erases anything, because from then on the change is for good.
+  `--firmware 1.5.40`.
 
-Keep the output of these steps. It is the first evidence of how the chain
-behaves on a device that runs 1.5.40.
+Keep the output of these steps. It is the record of how the chain behaves
+on a device that runs 1.5.40.
 
 ## Reading a device's wiring
 

@@ -48,7 +48,7 @@ the stock callback: it runs the image's decoder in the callback's place.
   `test_resident_stub.py`: against 1.5.21 and 1.5.40 with the stage images
   the tools ship, and against 1.5.32 and 1.6.0 with stage images assembled
   for the addresses found in each (`dev/locate.py`). It has run on lights
-  only for 1.5.21.
+  for 1.5.21 and 1.5.40.
 - The flash routines and the reboot routine are not run. The checks stop
   at their entry and model them, which shows that the program calls the
   addresses that were found, not what the routines do. For 1.5.32, 1.5.40

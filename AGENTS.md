@@ -18,12 +18,12 @@ that runs inside the light. How it works is in
   `tools/` against a light only when the user asks for it, and only
   against a light they have named. The owner's rule is that the tools
   are always used on a light in pairing mode, when it blinks slowly.
-- **Only firmware 1.5.21 has been run on lights.** 1.5.40 is offered as
-  a beta, by the owner's decision: it passes the emulator checks and has
-  not been run on a light. 1.5.32 and 1.6.0 pass in the emulator only
-  and are not offered. A firmware is offered by adding it to `versions()`
-  in `tools/firmwares.py`. Do not add one without the owner's decision.
-  A run on a light is what moves a firmware from beta to proven.
+- **Firmware 1.5.21 has been run on two lights and 1.5.40 on one.** The
+  full chain was run on a light with 1.5.40 on 2026-12-04, which moved it
+  from beta to proven. 1.5.32 and 1.6.0 pass in the emulator only and are
+  not offered. A firmware is offered by adding it to `versions()` in
+  `tools/firmwares.py`, as a beta until the full chain has been run on a
+  light with it. Do not add one without the owner's decision.
 - **`install_kickstart.py` is the point of no return.** Once it has
   written the image's first sector, the boot loader installs the image
   the next time the light starts.

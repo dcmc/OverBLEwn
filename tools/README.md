@@ -2,9 +2,8 @@
 
 Every script takes the Bluetooth address of the light as its first
 argument and the firmware the light runs as `--firmware VERSION`. The
-default is 1.5.21, which has been run on lights. 1.5.40 is a beta: it has
-passed the offline checks and has not been run on a light. Install the
-packages first:
+default is 1.5.21, which has been run on two lights. 1.5.40 has been run
+on one. Install the packages first:
 
 ```
 pip install -r requirements.txt

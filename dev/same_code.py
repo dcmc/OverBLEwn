@@ -7,8 +7,8 @@ same functions called. An address that moved between the two builds is
 followed, not compared as a number.
 
 Nothing here runs anything. It shows that a routine found in a newer
-image, which has not been run on a light, is the same code as the routine
-of 1.5.21, which has:
+image, which may not have been run on a light, is the same code as the
+routine of 1.5.21, which has:
 
     python dev/same_code.py <1.5.21 app.bin> <other app.bin> [levels]
 

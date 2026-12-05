@@ -21,8 +21,8 @@ which level a firmware has reached.
 | Beta | Chain emulated, and the tools accept the firmware, labelled as a beta. Nothing of the chain has been run on a light with it |
 | Device-proven | The full chain was run on a light running that firmware |
 
-Only firmware 1.5.21 is device-proven. Firmware 1.5.40 is a beta, by
-the owner's decision.
+Firmware 1.5.21 is device-proven, by runs on two lights, and 1.5.40 by
+a run on one.
 
 ## What the emulator cannot show
 
@@ -35,7 +35,8 @@ Four things need a light running the firmware:
 
 A firmware that reaches "chain emulated" is not yet offered by the
 tools. The owner decides whether it is offered as a beta. One run on a
-light then shows whether it works there.
+light then shows whether it works there. If the whole chain runs, the
+firmware is device-proven from then on. 1.5.40 took this path.
 
 The emulator check stops at the entry of the flash routines and of the
 reboot routine and models them. So it shows that the program calls the
@@ -49,7 +50,7 @@ decoder and the stock callback are the same code too.
 | Date | Firmware | Light | Result |
 | --- | --- | --- | --- |
 | 2026-12-03 and 2026-12-04 | 1.5.21 | two Novostella floodlights | Full chain: the kickstart was written and installed |
-| 2026-12-04 | 1.5.40 | one of the same floodlights, after it was flashed with an image built by `dev/build_tuya_image.py` | The resident program ran and the firmware check passed on all 631 blocks; the flash test passed. The kickstart install has not been run yet |
+| 2026-12-04 | 1.5.40 | one of the same floodlights, after it was flashed with an image built by `dev/build_tuya_image.py` | Full chain: the resident program ran, the firmware check passed on all 631 blocks, the flash test passed, and the kickstart was written, verified and installed by the boot loader at a restart |
 
 On 1.5.40 the first start behaved as 1.5.21 does when the two receive
 blocks are not side by side: the three writes were accepted and the
@@ -124,7 +125,7 @@ that the image's own allocator places the two receive blocks side by
 side, after which the overflow write of the tools reaches the callback
 slot. The tools themselves, run in the emulator against an image, pass
 9 of 9 checks on 1.5.21 and 1.5.40. The addresses and the result of each
-are in `dev/profiles/`. The program has run on lights only for 1.5.21.
+are in `dev/profiles/`. The program has run on lights for 1.5.21 and 1.5.40.
 Versions before 1.5.21 are out of scope.
 
 ### 4. The tools use the procedure of the firmware the user names
@@ -143,7 +144,8 @@ Versions before 1.5.21 are out of scope.
 - On a firmware that is a beta, `install_kickstart.py` asks for a typed
   confirmation before it erases anything.
 
-Status: done for 1.5.40, which the tools offer as a beta.
+Status: done for 1.5.40, which the tools offer. On 2026-12-04 the whole
+chain was run on a light with it.
 
 One thing planned here did not work: a read-only step that asks the
 stock firmware for its version before the first write. The reply to a
@@ -174,7 +176,7 @@ test results. Only hashes, version numbers and addresses leave it.
 | --- | --- |
 | Which firmware gets the chain emulation | The light line only. Other families get the decoder test. |
 | Are emulator-confirmed profiles exposed in the tools | Yes, labelled as such, with the flash comparison enforced |
-| Which firmware is offered as a beta | 1.5.40, by the owner's decision. 1.5.32 and 1.6.0 pass the same checks and are not offered |
+| Which firmware beyond 1.5.21 is offered | 1.5.40, by the owner's decision, as a beta until the full chain was run on a light with it on 2026-12-04. 1.5.32 and 1.6.0 pass the same checks and are not offered |
 | How a firmware is recognised before the first write | It is not. The user names it with `--firmware`; the tools check it once the program is installed |
 | Are the OTA images for 1.5.29 and 1.6.3 decoded | Yes, when the census reaches them. They are in the light line and have no public dump |
 | Where the private material is kept | In `access/` inside this repository, ignored by Git |
