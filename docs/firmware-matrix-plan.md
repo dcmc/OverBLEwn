@@ -4,7 +4,8 @@ OverBLEwn was proven on two lights running Tuya firmware 1.5.21. This plan
 tests the chain against the public BK7231N firmware images, offline, and
 makes the tools select the right procedure for the firmware a light runs.
 
-The starting point is the tag `v1.5.21-proven`.
+The starting point is the tag `v1.5.21-proven`. The tag `v1.5.40-proven`
+marks the commit at which the tools recorded 1.5.40 as proven as well.
 
 ## What "confirmed working" means
 
@@ -67,6 +68,18 @@ kept the key of the settings store and the binding record, wrote its own
 version record, and, as a Tuya device does when it is reset, removed the
 Wi-Fi record, the timers and the pin record of the settings store. The
 pin record of the file store remained.
+
+## Open items
+
+- `install_kickstart.py` takes the restart for a lost link. The light
+  restarts as soon as the command arrives and no longer answers, and the
+  script tries twelve times to reach it again before it reports that the
+  reset was sent. On 2026-12-04 that took about 25 minutes, and the light
+  had started the kickstart long before. The script should finish as soon
+  as the link drops after the restart command.
+- 1.5.32 and 1.6.0 pass the same emulator checks as 1.5.40 and have not
+  been run on a light. Whether the tools offer them, as betas, is for
+  the owner to decide.
 
 ## Phases
 

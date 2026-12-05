@@ -108,3 +108,8 @@ restart unless you pass `--reset`.
 After the image is written it is in the staging area for good. The boot
 loader installs it at the next start, whether or not the light was
 restarted by the script.
+
+When the script sends the restart, the light restarts at once and stops
+answering. The script then tries for some minutes to reach it again
+before it reports that the reset was sent. Nothing is wrong while it
+does: the light has already left the stock firmware behind.
