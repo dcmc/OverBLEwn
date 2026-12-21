@@ -5,8 +5,10 @@ This module holds everything the individual scripts have in common:
   - the identifiers of the light's Bluetooth service,
   - the command set of the resident stub (see stub.S),
   - the packet that arms the overflow,
-  - Light: commands and requests over one connection,
-  - Session: connections that are re-made when the light ends them.
+  - Light: commands and requests over one connection, and the three
+    writes that put the program in place,
+  - Session: connections that are re-made when the light ends them, and
+    the program put back when a new connection finds it gone.
 
 The stub lives in the light's RAM only. A power cycle removes it and
 returns the light to its stock software.
@@ -170,6 +172,18 @@ class Light:
         self.writes += 1
         await self.client.write_gatt_char(WRITE_UUID, value, response=True)
 
+    async def install(self):
+        """The three writes that put the program in place, a quarter of a
+        second apart (the fragment numbers must increase): the overflow, which
+        points the decoder's copy address at the callback slot; stage 1,
+        which lands in the slot; and stage 2, with command 6."""
+        await self.write(overflow_packet(self.firmware.target))
+        await asyncio.sleep(0.25)
+        await self.write(b"\x01" + self.firmware.stage("stage1"))
+        await asyncio.sleep(0.25)
+        await self.write(b"\x02" + b"\x00" * 4 + struct.pack("<I", CMD_LOAD) + self.firmware.stage("stage2"))
+        await asyncio.sleep(0.25)
+
     async def command(self, cmd, address=0, count=0, data=b""):
         """Send a command frame.  Every command is safe to repeat (an erase,
         the same bytes written again, a read), so a write the light answers
@@ -247,6 +261,12 @@ class Session:
     it, idle or busy.  The session opens a new one when that happens or
     when `limit` seconds have passed, confirms that the stub still answers,
     and repeats the step in progress (every step is safe to repeat).
+
+    The stub lives in the light's memory, so it is gone after a power cycle
+    or a restart of the light. When a new connection finds that it does not
+    answer, the session sends the three writes of install_stub.py again and
+    repeats the step. That works only if the overflow takes on the new start
+    of the light (see install_stub.py); otherwise the session stops.
     """
 
     def __init__(self, address, firmware, limit=20.0):
@@ -258,6 +278,8 @@ class Session:
         self.opened = 0.0
         self.connections = 0
         self.writes = 0                 # over all connections
+
+        self.reinstalls = 0             # times the program was put back
 
     async def close(self):
         if self.client is not None:
@@ -290,12 +312,21 @@ class Session:
         self.connections += 1
 
     async def confirm(self):
-        """The stub answers: a flash read of the erased test sector returns
-        twenty 0xFF bytes.  This works with both stage 2 variants."""
+        """True if the stub answers: a flash read of the erased test sector
+        returns twenty 0xFF bytes.  This works with both stage 2 variants."""
         got = await self.light.readmem(self.firmware.test_sector, 5)
-        if got != b"\xff" * 20:
-            raise InstallFailed("the stub does not answer; if the light was power-cycled, "
-                                "run install_stub.py first")
+        return got == b"\xff" * 20
+
+    async def reinstall(self):
+        """The stub is gone, as after a power cycle or a restart of the
+        light. Put it back on the open connection and confirm it; stop if
+        the overflow did not take on this start of the light."""
+        self.reinstalls += 1
+        print("  the stub is gone; putting it back", flush=True)
+        await self.light.install()
+        if not await self.confirm():
+            raise InstallFailed("the stub does not answer after being put back; power-cycle the "
+                                "light and run install_stub.py first")
 
     async def run(self, operation):
         """await operation(light); repeated when the light has ended the link"""
@@ -304,7 +335,8 @@ class Session:
                 if self.light is None or not self.client.is_connected \
                         or time.monotonic() - self.opened > self.limit:
                     await self.connect()
-                    await self.confirm()
+                    if not await self.confirm():
+                        await self.reinstall()
                 return await operation(self.light)
             except (BleakError, AssertionError, OSError) as exc:
                 if self.client is not None and self.client.is_connected:

@@ -20,6 +20,11 @@ whole chain is in [docs/exploit.md](docs/exploit.md).
   when two memory areas happen to sit side by side, and that is decided
   when the device starts. If the first step does not take, the device is
   left as it was. Power-cycle it and try again.
+- **The scripts put the program back if it is lost.** The program lives
+  in the device's memory and is gone when the device starts again, whether
+  by a power cycle or by itself. A script that finds it gone on its next
+  connection sends the three writes of `install_stub.py` again and goes
+  on, provided the overflow takes on the new start. Otherwise it stops.
 
 ## What was tested
 

@@ -22,6 +22,10 @@ be neighbours, which is decided when the light first receives a Bluetooth
 packet after power-up. If they are not, the writes are acknowledged and
 nothing else happens. Power-cycle the light and run this again.
 
+The other scripts send these three writes themselves when a new
+connection finds the program gone, as it is after a power cycle or a
+restart of the light, and go on with the step in progress.
+
 The address of the callback slot and the program images belong to one
 firmware. Name the firmware the light runs with --firmware. Once the stub
 answers, the script reads sums of blocks of the program area and compares
@@ -31,33 +35,21 @@ runs it.
 
 import argparse
 import asyncio
-import struct
 
 from bleak import BleakClient
 
 import firmwares
-from bk_ble import (FINGERPRINT_STEP, InstallFailed, Light, NOTIFY_UUID, CMD_LOAD, Session, check_firmware,
-                   overflow_packet)
+from bk_ble import FINGERPRINT_STEP, InstallFailed, Light, NOTIFY_UUID, Session, check_firmware
 
 
 async def run(address, firmware):
-    stage1 = firmware.stage("stage1")
-    stage2 = firmware.stage("stage2")
     async with BleakClient(address, timeout=15) as client:
         light = Light(client, firmware)
         await client.start_notify(NOTIFY_UUID, lambda _s, d: light.notifications.append(bytes(d)))
-        stage = "overflow write"
         try:
-            await light.write(overflow_packet(firmware.target))
-            await asyncio.sleep(0.25)
-            stage = "stage 1 write"
-            await light.write(b"\x01" + stage1)
-            await asyncio.sleep(0.25)
-            stage = "stage 2 write"
-            await light.write(b"\x02" + b"\x00" * 4 + struct.pack("<I", CMD_LOAD) + stage2)
-            await asyncio.sleep(0.25)
+            await light.install()
         except Exception as exc:
-            print(f"{stage}: {type(exc).__name__}: {str(exc)[:70]}")
+            print(f"the install writes: {type(exc).__name__}: {str(exc)[:70]}")
             print("The stub is not installed on this boot. Power-cycle the light and run this again.")
             return 2
         print("stub installed")

@@ -23,6 +23,12 @@ The light ends every Bluetooth connection about 30 seconds after making
 it. The scripts that run longer open a new connection every 20 seconds and
 repeat the step they were on. Every step is safe to repeat.
 
+If a new connection finds that the program is gone, as it is after a power
+cycle or when the light starts again by itself, the script sends the three
+writes of `install_stub.py` again and goes on with its step. That works
+only when the overflow takes on that start of the light; otherwise the
+script stops, and the light needs a power cycle.
+
 Put the light in pairing mode first, so that it blinks slowly. Every run
 of the tools on a light has been made in that state.
 
