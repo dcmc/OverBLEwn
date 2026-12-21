@@ -13,7 +13,7 @@ python dev/emulator/emulate-ble-thumb-entry-v2.py <app.bin>      # 31 checks
 python dev/emulator/emulate-ble-heap-placement.py <app.bin>
 python dev/emulator/emulate-ble-allocation-chain.py <app.bin>
 python dev/emulator/test_resident_stub.py <app.bin> --profile 1.5.40   # 34 checks
-python dev/emulator/test_tools.py <app.bin> --profile 1.5.40           # 9 checks
+python dev/emulator/test_tools.py <app.bin> --profile 1.5.40           # 12 checks
 ```
 
 All of them pass on the 1.5.21 application image. The last two also pass
@@ -33,7 +33,7 @@ find its addresses with `dev/locate.py`.
 | `emulate-ble-heap-placement.py`, `model-ble-heap-placement.py` | The real allocator against a written-down model of its rules, on five invented free lists. |
 | `emulate-ble-allocation-chain.py` | The real allocator and decoder in one memory image, on four invented free lists. Only a layout with the two receive blocks side by side redirects the callback. |
 | `test_resident_stub.py` | The resident program the tools install (`tools/stub.S`), in the images the tools ship, sent through an image's real Bluetooth access callback and decoder. It also compares the record the firmware keeps after the callback slot with that of 1.5.21, the code of the flash and reboot routines with that of 1.5.21, and runs the image's own allocator and decoder on the tools' first write. 34 checks. |
-| `test_tools.py` | The tools' own code, as shipped, against an image: `install_stub.py`, `flash_test.py`, `install_kickstart.py` and `reboot.py`, with a flash held in memory for the driver and a link that ends every forty writes. 9 checks. |
+| `test_tools.py` | The tools' own code, as shipped, against an image: `install_stub.py`, `flash_test.py`, `install_kickstart.py` and `reboot.py`, with a flash held in memory for the driver and a link that ends every forty writes, or on which the light starts again and loses the program. 12 checks. |
 
 The two chain scripts stop the emulator at the flash routines, the stock
 Bluetooth handler and the reset routine, and model those calls instead of

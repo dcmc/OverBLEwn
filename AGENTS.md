@@ -90,7 +90,7 @@ marked with a version take any image whose firmware has a profile, with
 | `python dev/emulator/emulate-ble-thumb-entry-v2.py <app.bin>` | 31 of 31 checks pass |
 | `python dev/emulator/emulate-ble-ota-v2.py <app.bin>` | 25 of 25 checks pass |
 | `python dev/emulator/test_resident_stub.py <app.bin>` (version) | 34 of 34 checks pass |
-| `python dev/emulator/test_tools.py <app.bin>` (version) | 9 of 9 checks pass |
+| `python dev/emulator/test_tools.py <app.bin>` (version) | 12 of 12 checks pass |
 | `python dev/emulator/emulate-ble-heap-placement.py <app.bin>` | every comparison passes |
 | `python dev/emulator/emulate-ble-allocation-chain.py <app.bin>` | one line per free-list layout, four in all |
 | `python dev/test_firmware_line.py <app.bin>` | 0, 1 and 44 bytes changed |

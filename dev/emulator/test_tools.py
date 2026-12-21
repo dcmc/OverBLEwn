@@ -59,6 +59,7 @@ class Device(resident.Light):
     def __init__(self, image, profile, firmware, flash):
         super().__init__(image, profile, firmware.stage("stage1"), firmware.stage("stage2"))
         self.flash = flash
+        self.boot = (image, profile, firmware, flash)   # what a new start of the light is made from
         self.forwarded = 0                       # writes handed to the stock handler by the last write
         self.last_decoded = None
 
@@ -129,6 +130,10 @@ class Client:
         if self.forwarded_request_answered():
             for notification in reply(self.device, value):
                 self.callback(None, notification)
+        if self.sent == self.link_state.get("restart_at"):
+            CURRENT["device"] = Device(*self.device.boot)       # the light starts again: the program is gone, the flash is kept
+            self.connected = False
+            raise BleakError("the light ended the link")
         if self.link_state["att_error_at"] == self.sent and len(value) == 20 and value[2] == 0x30:
             raise BleakGATTProtocolError("ATT error")        # a request the light answers, but with an error
         if self.sent == self.link_state["end_after"]:
@@ -163,15 +168,19 @@ def reply(device, request):
 
 
 LINK = {}
+CURRENT = {}
 
 
-def link(device, end_after, att_error_at=None):
+def link(device, end_after, att_error_at=None, restart_at=None):
     """Make every client the tools open a link to the emulator. `att_error_at`
     is the number of a write on each link that the light answers with an
-    ATT error after carrying it out."""
-    LINK.update(end_after=end_after, att_error_at=att_error_at)
+    ATT error after carrying it out. `restart_at` is the number of a write on
+    each link at which the light starts again: the link ends and the program
+    is gone with the light's memory, while the flash keeps what was written."""
+    LINK.update(end_after=end_after, att_error_at=att_error_at, restart_at=restart_at)
+    CURRENT["device"] = device
     for module in (bk_ble, install_stub, reboot):
-        module.BleakClient = lambda _address, timeout=15: Client(device, LINK)
+        module.BleakClient = lambda _address, timeout=15: Client(CURRENT["device"], LINK)
 
 
 def program_area(firmware, flash, dump=None):
@@ -243,6 +252,24 @@ async def main():
           "the image is written to the staging area and verified, over a link that ends")
     check(results, bytes(flash[staging.start + len(data):staging.stop]) == b"\xff" * (firmware.staging_size - len(data)),
           "the rest of the staging area is still erased")
+    outside = bytearray(flash)
+    outside[staging] = untouched[staging]
+    check(results, bytes(outside) == untouched, "nothing outside the staging area changed")
+
+    print("== a light that starts again in the middle of the install", flush=True)
+    flash[staging] = b"\xff" * firmware.staging_size
+    link(device, end_after=1000, restart_at=37)   # the light starts again at the 37th write of every link
+    session = bk_ble.Session("emulated", firmware)
+    try:
+        await install_kickstart.install(session, staged, do_reset=False)
+        outcome = 0
+    except bk_ble.InstallFailed:
+        outcome = 1
+    await session.close()
+    link(device, end_after=40)
+    check(results, outcome == 0 and bytes(flash[staging.start:staging.start + len(data)]) == data,
+          "the image is written and verified although the light starts again during the run")
+    check(results, session.reinstalls > 0, "the program was put back after each start")
     outside = bytearray(flash)
     outside[staging] = untouched[staging]
     check(results, bytes(outside) == untouched, "nothing outside the staging area changed")
