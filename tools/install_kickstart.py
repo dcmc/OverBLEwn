@@ -85,10 +85,12 @@ def plan(image):
     return data, sectors
 
 
-async def install(session, image, do_reset, on_header=None):
+async def install(session, image, do_reset, on_header=None, on_reset=None):
     """Erase, write and verify the image over `session`. `on_header` is called
     just before the header sector is written, which is the point of no return;
-    a caller can use it to tell a failure before that point from one after."""
+    a caller can use it to tell a failure before that point from one after.
+    With `do_reset`, `on_reset` is called with True if the link dropped after
+    the reset, False if the reset could not be sent or the link stayed up."""
     firmware = session.firmware
     start = firmware.staging_start
     data, sectors = plan(image)
@@ -176,6 +178,7 @@ async def install(session, image, do_reset, on_header=None):
           f"the header is in place", flush=True)
 
     if do_reset:
+        dropped = False
         try:
             dropped = await session.reset()
         except InstallFailed as exc:
@@ -188,6 +191,8 @@ async def install(session, image, do_reset, on_header=None):
             else:
                 print("reset command sent, but the link did not drop within 10 seconds. The image is in place; "
                       "power-cycle the light if it does not restart.", flush=True)
+        if on_reset is not None:
+            on_reset(dropped)
     else:
         print("reset NOT sent (pass --reset to reboot into the install)", flush=True)
     return 0

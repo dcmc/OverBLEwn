@@ -312,10 +312,13 @@ class Session:
         self.connections += 1
 
     async def confirm(self):
-        """True if the stub answers: a flash read of the erased test sector
-        returns twenty 0xFF bytes.  This works with both stage 2 variants."""
-        got = await self.light.readmem(self.firmware.test_sector, 5)
-        return got == b"\xff" * 20
+        """True if the stub answers: a flash read of the first sixteen erased
+        bytes of the test sector returns 0xFF. It reads sixteen rather than
+        twenty because flash_test.py writes its eight test bytes at +0x10,
+        which overlaps the last four bytes of a twenty-byte read. This works
+        with both stage 2 variants."""
+        got = await self.light.readmem(self.firmware.test_sector, 4)
+        return got == b"\xff" * 16
 
     async def reinstall(self):
         """The stub is gone, as after a power cycle or a restart of the
@@ -354,18 +357,15 @@ class Session:
         """Send the stock reset through the stub and wait for the link to
         drop. Returns True when the link dropped, False when it was still up
         after `timeout` seconds. Raises InstallFailed when the stub could not
-        be reached or put back, or when the reset write failed on a link that
-        stayed up."""
+        be reached or put back before the reset could be sent."""
         try:
             await self.ensure()
         except (BleakError, OSError) as exc:
             raise InstallFailed(f"could not reach the light to send the reset ({type(exc).__name__}: {exc})") from exc
         try:
             await self.light.command(CMD_RESET)
-        except BleakError as exc:
-            if self.client is None or not self.client.is_connected:
-                return True                            # the light restarted before it could answer
-            raise InstallFailed(f"the reset write failed on a live link ({type(exc).__name__}: {exc})") from exc
+        except BleakError:
+            pass                                       # the light may have cut the link while resetting
         for _ in range(int(timeout / 0.25)):
             if self.client is None or not self.client.is_connected:
                 return True
