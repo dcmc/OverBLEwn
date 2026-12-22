@@ -70,7 +70,7 @@ Any other way of making the same environment works as well.
 
 | Path | Contents |
 | --- | --- |
-| `tools/` | the programs that talk to a light, and `stub.S`, the program that runs inside it, with its images for 1.5.21 and in `stubs/`. `tools/README.md` describes each script |
+| `tools/` | the one-shot installer, the programs that talk to a light, and `stub.S`, the program that runs inside it, with its images for 1.5.21 and in `stubs/`. `tools/README.md` covers the one-shot installer and the exploit files |
 | `docs/` | how the exploit works, the flash layout, and the plan and results of testing other firmware versions |
 | `dev/` | offline tests and the tools that support them; nothing here contacts a light. `dev/profiles/` holds what the tools need for each firmware version |
 | `examples/` | ESPHome configuration examples |
