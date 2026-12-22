@@ -1,9 +1,50 @@
 # Tools
 
-Every script takes the Bluetooth address of the light as its first
-argument and the firmware the light runs as `--firmware VERSION`. The
-default is 1.5.21, which has been run on two lights. 1.5.40 has been run
-on one. Install the packages first:
+`install.py` is the one-shot interactive installer. From the repository
+root:
+
+```
+python3 tools/install.py
+```
+
+It finds nearby Tuya lights, asks which one to use and which firmware it
+runs, checks the firmware and flash, writes and verifies the kickstart,
+restarts the light and checks for the kickstart Wi-Fi network. It also
+creates a private `.venv/` at the repository root and installs
+`requirements.txt` there by itself on the first run, so no pip packages
+need to be installed on the host. The host needs Python 3.10 or newer
+with `venv` support, Bluetooth, and network access on that first run.
+Later runs reuse the environment. Every run writes a private timestamped
+log under `access/logs/` (ignored by Git).
+
+Useful options:
+
+```
+python3 tools/install.py --firmware 1.5.40
+python3 tools/install.py --address AA:BB:CC:DD:EE:FF --firmware 1.5.40 --yes
+python3 tools/install.py --image kickstart-bk7231n-tuya-2026-10-06.ota.ug.bin --dry-run
+```
+
+`--dry-run` checks the image and prints the write plan without scanning
+or contacting a light. Without `--image`, the tested release is used if
+it is found in `access/kickstart/`, `tools/` or the repository root;
+otherwise the script asks for its path.
+
+The one-shot installer asks for a typed `yes` before the permanent write
+unless `--yes` is given. If the light starts again during the write and
+loses the resident program, the session puts the program back and
+continues the step. If the program cannot be put back before the header
+sector is written, the script explains that nothing installable is in
+the staging area, asks for a power cycle and starts the sequence over in
+the same run. Once the header write has begun it never rescans, erases
+or rewrites; it stops and says the image may be in place and to leave
+the light powered on.
+
+The other scripts are the individual steps. Each takes the Bluetooth
+address of the light as its first argument and the firmware the light
+runs as `--firmware VERSION`. The default is 1.5.21, which has been run
+on two lights. 1.5.40 has been run on one. Install the packages first if
+you run these scripts directly:
 
 ```
 pip install -r requirements.txt
@@ -36,6 +77,7 @@ of the tools on a light has been made in that state.
 
 | Script | Purpose |
 | --- | --- |
+| `install.py` | One-shot interactive installer: scan, choose a light and firmware, test, write the kickstart, reset |
 | `scan.py` | List nearby devices that advertise Tuya's Bluetooth service |
 | `install_stub.py` | Put the resident program in the light's memory, then check that the light runs the firmware named |
 | `flash_test.py` | Check the firmware, then erase, write and read back eight bytes in the staging area |
@@ -116,6 +158,8 @@ loader installs it at the next start, whether or not the light was
 restarted by the script.
 
 When the script sends the restart, the light restarts at once and stops
-answering. The script then tries for some minutes to reach it again
-before it reports that the reset was sent. Nothing is wrong while it
-does: the light has already left the stock firmware behind.
+answering. The session sends the reset once and waits up to ten seconds
+for the link to drop, then reports whether the restart was confirmed.
+Nothing is wrong if the link drops: the light has already left the stock
+firmware behind and its boot loader installs the staged image on that
+start.

@@ -47,20 +47,68 @@ testing the full chain against public firmware images.
 
 ## What you need
 
-- A Linux computer with Bluetooth and the `clang` assembler, if you want
-  to rebuild the payload from source.
-- Python 3 with the packages in `tools/requirements.txt`.
+- A Linux computer with Bluetooth. The `clang` assembler is needed only
+  if you want to rebuild the payload from source.
+- Python 3.10 or newer with its standard `venv` support. The one-shot
+  installer creates a private environment in `.venv/` and installs the
+  packages in `tools/requirements.txt` there by itself, so no pip
+  packages need to be installed on the host. The first run needs network
+  access to download them; later runs reuse the environment. If you run
+  the individual scripts instead, install the packages in
+  `tools/requirements.txt` into a Python environment yourself.
 - The device, powered on, within Bluetooth range and in pairing mode (it
   blinks slowly). Every run of the tools on a device has been made in that
   state.
 - The kickstart image. Download it from the
   [esphome-kickstart releases](https://github.com/libretiny-eu/esphome-kickstart/releases)
-  page. The tools check its SHA-256 and refuse any other file.
+  page. The tools check its SHA-256 and refuse any other file. The
+  one-shot installer looks for the tested release in `access/kickstart/`,
+  `tools/` and the repository root, and asks for a path if it is missing.
 
-## Step by step
+## One-shot install
 
-Run everything from the `tools` directory. The Bluetooth address comes
-from the first step.
+From the repository root, one command finds nearby Tuya lights, asks
+which one to use and which firmware it runs, checks the light, writes
+and verifies the kickstart image, restarts the light and reports whether
+the kickstart Wi-Fi network appeared:
+
+```
+python3 tools/install.py
+```
+
+The installer sets up its own `.venv/` on the first run, so nothing needs
+to be installed on the host besides Python and Bluetooth. It lists each
+Tuya light it hears with its Bluetooth address, name, signal and
+interface, refuses the unsupported FD50 interface, and waits for a
+power cycle and rescan if no supported light is present. It asks for a
+typed `yes` before the permanent write unless `--yes` is given.
+
+If the light starts again during the run and loses the resident program,
+the installer puts the program back and carries on. If that fails before
+the header sector is written, it explains that nothing installable is in
+the staging area, asks you to power-cycle the light and starts the
+sequence over in the same run. Once the header write has begun it never
+erases or rewrites the staging area; it stops and tells you to keep the
+light powered on.
+
+Every run writes a timestamped log under `access/logs/` (ignored by Git),
+including the environment setup and every retry. Useful options:
+
+```
+python3 tools/install.py --firmware 1.5.40
+python3 tools/install.py --address AA:BB:CC:DD:EE:FF --firmware 1.5.40 --yes
+python3 tools/install.py --image kickstart-bk7231n-tuya-2026-10-06.ota.ug.bin --dry-run
+python3 tools/install.py --help
+```
+
+`--dry-run` checks the image and prints its write plan without scanning
+or contacting a light.
+
+## Manual step by step
+
+The one-shot command above runs these steps for you. To run them one at
+a time, for example to inspect a step, run everything from the `tools`
+directory. The Bluetooth address comes from the first step.
 
 ```
 cd tools
