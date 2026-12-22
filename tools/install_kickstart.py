@@ -39,10 +39,8 @@ import hashlib
 import struct
 from pathlib import Path
 
-from bleak.exc import BleakError
-
 import firmwares
-from bk_ble import (FINGERPRINT_STEP, Session, InstallFailed, CMD_ERASE, CMD_WRITE, CMD_CHECKSUM, CMD_RESET,
+from bk_ble import (FINGERPRINT_STEP, Session, InstallFailed, CMD_ERASE, CMD_WRITE, CMD_CHECKSUM,
                    check_firmware)
 
 UG_SHA256 = "30e87e73e2b7e2e42dbbd5e032bb24d5492d8c2e309d1254f3506c260e2f8443"
@@ -50,6 +48,10 @@ RBL_SHA256 = "0416d8592ea66fc49d1abbe0ab152e9dc1466ff2091e4b826279fda6a1e622ef"
 SECTOR = 0x1000
 PIECE = 224                       # data bytes per command write (the stub's limit)
 BLOCK = 0x600                     # bytes per checksum block (the stub always sums 1536)
+
+
+class FirmwareMismatch(InstallFailed):
+    """The light's program area differs from public dumps of the firmware named."""
 
 
 def extract_rbl(ug_path):
@@ -83,7 +85,10 @@ def plan(image):
     return data, sectors
 
 
-async def install(session, image, do_reset):
+async def install(session, image, do_reset, on_header=None):
+    """Erase, write and verify the image over `session`. `on_header` is called
+    just before the header sector is written, which is the point of no return;
+    a caller can use it to tell a failure before that point from one after."""
     firmware = session.firmware
     start = firmware.staging_start
     data, sectors = plan(image)
@@ -126,8 +131,8 @@ async def install(session, image, do_reset):
     bad = await check_firmware(session)
     checked = firmware.blocks_checked(FINGERPRINT_STEP)
     if bad:
-        raise InstallFailed(f"the light does not run firmware {firmware.version}: {len(bad)} of {checked} sampled "
-                            "blocks of its program area differ from public dumps of that firmware. Nothing was erased.")
+        raise FirmwareMismatch(f"the light does not run firmware {firmware.version}: {len(bad)} of {checked} sampled "
+                               "blocks of its program area differ from public dumps of that firmware. Nothing was erased.")
     print(f"the light runs firmware {firmware.version}: all {checked} sampled blocks of the program area match "
           "public dumps of that firmware", flush=True)
 
@@ -154,6 +159,8 @@ async def install(session, image, do_reset):
             raise InstallFailed("the image body still differs after one rewrite")
     print(f"body verified: {sum(1 for o in range(0, len(data), BLOCK) if o >= SECTOR)} blocks match", flush=True)
 
+    if on_header is not None:
+        on_header()
     await write(0, check=True)                              # point of no return
     header_blocks = list(range(0, SECTOR, BLOCK))            # blocks starting in the header sector
     bad = await verify(header_blocks)
@@ -170,11 +177,17 @@ async def install(session, image, do_reset):
 
     if do_reset:
         try:
-            await session.run(lambda l: l.command(CMD_RESET))
-        except (BleakError, InstallFailed):
-            pass                                         # the light reboots before it can answer
-        print("reset sent. The boot loader installs the staged image on this boot. "
-              "Leave the light powered on.", flush=True)
+            dropped = await session.reset()
+        except InstallFailed as exc:
+            print(f"the reset could not be sent ({exc}). The image is in place and the boot loader installs it "
+                  "on the next start; power-cycle the light when ready.", flush=True)
+        else:
+            if dropped:
+                print("reset sent. The boot loader installs the staged image on this boot. "
+                      "Leave the light powered on.", flush=True)
+            else:
+                print("reset command sent, but the link did not drop within 10 seconds. The image is in place; "
+                      "power-cycle the light if it does not restart.", flush=True)
     else:
         print("reset NOT sent (pass --reset to reboot into the install)", flush=True)
     return 0

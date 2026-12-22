@@ -328,15 +328,20 @@ class Session:
             raise InstallFailed("the stub does not answer after being put back; power-cycle the "
                                 "light and run install_stub.py first")
 
+    async def ensure(self):
+        """Make sure there is an open connection whose stub answers, putting
+        the program back if a new connection finds it gone."""
+        if self.light is None or not self.client.is_connected \
+                or time.monotonic() - self.opened > self.limit:
+            await self.connect()
+            if not await self.confirm():
+                await self.reinstall()
+
     async def run(self, operation):
         """await operation(light); repeated when the light has ended the link"""
         for attempt in range(12):
             try:
-                if self.light is None or not self.client.is_connected \
-                        or time.monotonic() - self.opened > self.limit:
-                    await self.connect()
-                    if not await self.confirm():
-                        await self.reinstall()
+                await self.ensure()
                 return await operation(self.light)
             except (BleakError, AssertionError, OSError) as exc:
                 if self.client is not None and self.client.is_connected:
@@ -344,6 +349,28 @@ class Session:
                 print("  the light ended the link; reconnecting", flush=True)
                 await asyncio.sleep(0.5)
         raise InstallFailed("the link could not be kept")
+
+    async def reset(self, timeout=10.0):
+        """Send the stock reset through the stub and wait for the link to
+        drop. Returns True when the link dropped, False when it was still up
+        after `timeout` seconds. Raises InstallFailed when the stub could not
+        be reached or put back, or when the reset write failed on a link that
+        stayed up."""
+        try:
+            await self.ensure()
+        except (BleakError, OSError) as exc:
+            raise InstallFailed(f"could not reach the light to send the reset ({type(exc).__name__}: {exc})") from exc
+        try:
+            await self.light.command(CMD_RESET)
+        except BleakError as exc:
+            if self.client is None or not self.client.is_connected:
+                return True                            # the light restarted before it could answer
+            raise InstallFailed(f"the reset write failed on a live link ({type(exc).__name__}: {exc})") from exc
+        for _ in range(int(timeout / 0.25)):
+            if self.client is None or not self.client.is_connected:
+                return True
+            await asyncio.sleep(0.25)
+        return self.client is None or not self.client.is_connected
 
 
 def tuya_interface(services):
