@@ -346,6 +346,18 @@ class Session:
         raise InstallFailed("the link could not be kept")
 
 
+def tuya_interface(services):
+    """The Tuya Bluetooth interface a device advertises: 'A201' (the older
+    interface these tools drive), 'FD50' (a different interface the tools do
+    not support), or None if no Tuya service is advertised."""
+    services = [str(uuid).lower() for uuid in services]
+    if any(uuid.startswith("0000fd50-") for uuid in services):
+        return "FD50"
+    if any(uuid.startswith("0000a201-") for uuid in services):
+        return "A201"
+    return None
+
+
 async def find_tuya_lights(seconds=10.0, include_services=False):
     """Bluetooth addresses of nearby devices that advertise Tuya's service
     data (the original light advertises as 'TY')."""

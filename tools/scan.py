@@ -7,15 +7,16 @@ BK7231N tools. Their firmware must still be confirmed before installation.
 
 import asyncio
 
-from bk_ble import find_tuya_lights
+from bk_ble import find_tuya_lights, tuya_interface
 
 
 async def main():
     devices = await find_tuya_lights(10.0, include_services=True)
     for address, (name, rssi, services) in sorted(devices.items(), key=lambda item: -item[1][1]):
-        if any(uuid.lower().startswith("0000fd50-") for uuid in services):
+        kind = tuya_interface(services)
+        if kind == "FD50":
             interface = "FD50 (different interface; current installer unsupported)"
-        elif any(uuid.lower().startswith("0000a201-") for uuid in services):
+        elif kind == "A201":
             interface = "A201 (check firmware before installing)"
         else:
             interface = "unknown interface"

@@ -42,26 +42,46 @@ import firmwares
 from bk_ble import FINGERPRINT_STEP, InstallFailed, Light, NOTIFY_UUID, Session, check_firmware
 
 
+INSTALLED = "installed"         # the program answered after the three writes
+INACTIVE = "inactive"           # the writes were carried out, but the program does not answer
+UNAVAILABLE = "unavailable"     # the light could not be reached for the writes
+
+
+async def install_once(address, firmware):
+    """Connect once, send the three writes and ask the program to answer.
+    Returns (status, detail) with status INSTALLED, INACTIVE or UNAVAILABLE.
+    Only INSTALLED shows that the program is active on this start of the light."""
+    try:
+        async with BleakClient(address, timeout=15) as client:
+            light = Light(client, firmware)
+            await client.start_notify(NOTIFY_UUID, lambda _s, d: light.notifications.append(bytes(d)))
+            try:
+                await light.install()
+            except Exception as exc:
+                return UNAVAILABLE, f"{type(exc).__name__}: {str(exc)[:70]}"
+            try:
+                if await light.readmem(firmware.test_sector, 5) != b"\xff" * 20:
+                    raise RuntimeError("a flash read did not come back through a reply")
+                await light.reply()
+            except Exception as exc:
+                return INACTIVE, f"{type(exc).__name__}: {exc}"
+            return INSTALLED, ""
+    except Exception as exc:
+        return UNAVAILABLE, f"{type(exc).__name__}: {str(exc)[:70]}"
+
+
 async def run(address, firmware):
-    async with BleakClient(address, timeout=15) as client:
-        light = Light(client, firmware)
-        await client.start_notify(NOTIFY_UUID, lambda _s, d: light.notifications.append(bytes(d)))
-        try:
-            await light.install()
-        except Exception as exc:
-            print(f"the install writes: {type(exc).__name__}: {str(exc)[:70]}")
-            print("The stub is not installed on this boot. Power-cycle the light and run this again.")
-            return 2
-        print("stub installed")
-        try:
-            if await light.readmem(firmware.test_sector, 5) != b"\xff" * 20:
-                raise RuntimeError("a flash read did not come back through a reply")
-            await light.reply()
-        except Exception as exc:
-            print(f"the stub does not answer ({type(exc).__name__}: {exc})")
-            print("The stub is not active on this boot. Power-cycle the light and run this again.")
-            return 1
-        print("the stub answers: a flash read came back through a normal reply")
+    status, detail = await install_once(address, firmware)
+    if status == UNAVAILABLE:
+        print(f"the install writes could not be sent ({detail})")
+        print("The stub is not installed on this boot. Power-cycle the light and run this again.")
+        return 2
+    print("stub installed")
+    if status == INACTIVE:
+        print(f"the stub does not answer ({detail})")
+        print("The stub is not active on this boot. Power-cycle the light and run this again.")
+        return 1
+    print("the stub answers: a flash read came back through a normal reply")
     session = Session(address, firmware)
     try:
         bad = await check_firmware(session)
